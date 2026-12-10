@@ -1,0 +1,1201 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Vamos sair?</title>
+<style>
+  :root {
+    --fundo: #1b1d2a;
+    --texto: #ececec;
+    --borda: #4a4e66;
+    --botao-ativo: #2c3050;
+    --foco: #8fb8e8;
+    --balao: #b9bdd0;
+    color-scheme: dark;
+  }
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: none; text-size-adjust: none; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: flex-start;
+    gap: 18px;
+    padding: max(12px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) max(12px, env(safe-area-inset-bottom)) max(8px, env(safe-area-inset-left));
+    background: var(--fundo);
+    color: var(--texto);
+    font-family: ui-monospace, "Cascadia Mono", "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+    overflow-x: hidden;
+  }
+  /* o palco ocupa o espaço que sobra e centraliza a arte; assim os botões não "pulam" entre as telas */
+  #palco { flex: 1; width: 100%; min-height: 0; display: flex; align-items: center; justify-content: center; }
+
+  /* A arte é desenhada em fonte fixa de 10px e reduzida com transform para caber na tela.
+     A moldura fica invisível até o primeiro ajuste, para nunca aparecer "enorme" e depois encolher. */
+  #moldura { position: relative; width: var(--w, 0px); height: var(--h, 0px); visibility: hidden; flex: none; }
+  #moldura.pronto { visibility: visible; }
+  #moldura.com-legenda { margin-top: 90px; }   /* espaço para o balão acima da arte */
+  #escala {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: max-content;
+    transform-origin: 0 0;
+    transform: scale(var(--k, 1));
+  }
+  #tela, .camada {
+    margin: 0;
+    font-family: inherit;
+    font-size: 10px;
+    line-height: 1;
+    white-space: pre;
+    user-select: none;
+    -webkit-text-size-adjust: none;
+    text-size-adjust: none;
+  }
+  #tela { color: var(--texto); }
+  /* camadas coloridas por cima da arte (sabre do Yoda, girassol e coração do Stormtrooper) */
+  .camada { position: absolute; left: 0; top: 0; pointer-events: none; }
+  .camada[hidden] { display: none; }
+  .camada[data-cor="sabre"]    { color: #39ff6a; text-shadow: 0 0 6px #39ff6a; }
+  .camada[data-cor="girassol"] { color: #ffd21f; }
+  .camada[data-cor="miolo"]    { color: #c9741a; }
+  .camada[data-cor="coracao"]  { color: #ff3b2f; }
+
+  /* balão de fala animado (máquina de escrever) */
+  #legenda {
+    position: absolute;
+    margin: 0;
+    transform: translate(-50%, calc(-100% - 12px));
+    width: max-content;
+    max-width: 92%;
+    padding: 9px 14px;
+    background: #14161f;
+    border: 1px solid var(--balao);
+    border-radius: 10px;
+    color: var(--texto);
+    font-size: clamp(13px, 1.7vw, 18px);
+    line-height: 1.4;
+    text-align: center;
+    white-space: pre-line;
+    pointer-events: none;
+    z-index: 2;
+  }
+  #legenda[hidden] { display: none; }
+  #legenda::after {
+    content: '';
+    position: absolute;
+    left: 50%;
+    top: 100%;
+    margin-left: -8px;
+    border: 8px solid transparent;
+    border-top-color: var(--balao);
+  }
+  #leg-resto { visibility: hidden; }   /* reserva o tamanho final do balão */
+
+  .controles { display: flex; gap: 16px; justify-content: center; }
+  button {
+    font: inherit;
+    font-size: 18px;
+    min-width: 120px;
+    min-height: 48px;
+    touch-action: manipulation;
+    -webkit-tap-highlight-color: transparent;
+    color: var(--texto);
+    background: transparent;
+    border: 1px solid var(--borda);
+    border-radius: 4px;
+    padding: 12px 26px;
+    cursor: pointer;
+    transition: background 0.15s ease, border-color 0.15s ease;
+  }
+  button:hover { border-color: var(--texto); }
+  button[aria-pressed="true"] { background: var(--botao-ativo); border-color: var(--texto); }
+  button:focus-visible { outline: 2px solid var(--foco); outline-offset: 3px; }
+  #dica { margin: 0; font-size: 13px; color: #8c8fa6; min-height: 2.6em; text-align: center; }   /* altura reservada: os botões não mexem */
+
+  /* celular deitado: pede para virar (a arte foi pensada para a tela em pé) */
+  #girar { display: none; }
+  @media (orientation: landscape) and (max-height: 520px) {
+    #girar { position: fixed; inset: 0; z-index: 10; display: flex; align-items: center; justify-content: center; padding: 24px; background: var(--fundo); color: var(--texto); font-size: 18px; line-height: 1.5; text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<div id="girar">Vire o celular para a posição vertical<br>(em pé) para ver direitinho.</div>
+
+<div id="palco">
+<div id="moldura">
+  <div id="escala">
+    <pre id="tela" role="img" aria-label="Animação em ASCII art"></pre>
+  </div>
+  <p id="legenda" hidden><span id="leg-digitado"></span><span id="leg-resto"></span></p>
+</div>
+</div>
+
+<div class="controles" id="controles"></div>
+<p id="dica"></p>
+
+<!-- =====================================================================
+     ARTES: tela inicial (Yoda), resultado do "Sim" (Stormtrooper) e do "Não" (Vader).
+     Para trocar uma delas, apague o texto entre a tag de abertura e o
+     </script> correspondente e cole outra ASCII art (sem escapar nada).
+     Margens em branco são cortadas sozinhas e o tamanho se ajusta à tela.
+     As frases dos balões ficam no código, em FRASE_INICIO, FRASE_SIM e FRASE_NAO.
+     ===================================================================== -->
+<script type="text/plain" id="arte-inicio">
+                                                                                                                                     .......''',,,'''......
+                                                                                                                          ...,:lodkO0KXNNWWWWWWMMMWWWWWWNXXK0Oxdoc;'..
+                                                                                                                    .';ldOKNWMMMMMMMMMMMMMMMWWWWWWWWWMMMMMMMMMMMMMMWNX0kdc,..
+                                                                                                              ..;lx0XWMMMMMMWNXK0Okxdoolccc:::::lx:::ccclloddxkO0KNWWMMMMMMWXOdc,.
+                                                                                                          .'cx0NMMMMMMNKOxdl:;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;;:cldk0XWMMMMMMN0d:.
+                                                                                                      ..;d0WMMMMMN0koc:;;;;;;;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;;;;;;;;;:ldkKNMMMMMW0o;.
+                                                                                                   ..:xXMMMMMXOdc;;;;;;;;;;;;;;;:::cclllllllllllodollllllllcc::;;;;;;;;;;;;;;;;:lx0NMMMMMXx:.
+                                                                                                 .;xXMMMMWKxc;;;;;;;;;;;:ccllllllllccc:::;;;;;;;cd:;;;;;:::cclllolllc:;;;;;;;;;;;;;:lxKWMMMMXx,.
+     .,cllc:'             .,lxkOOOkkxdolc;'..                                     ..          ..lKMMMMW0d:;;;;;;;;;cllollcc::;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;:ccloolc:;;;;;;;;;;;;cdKWMMMW0l.                                                     ....',,;::::;,.
+   .:ll;;,;;ll,         ..kWMWNNXXNNWWMMMMMWNKOkdl:,..                         .;kKXO:      .'dNMMMMKd:;;;;;;;;;;;:c:;;;;;;;;;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;;;;;;;clool:;;;;;;;;;;;;cxXMMMMXd'      .:k0Od.                            ..',:loxkOKXNWWMMMMMMMMMW0l.
+ .:oc;'.  ; .;ll'       .lMMXc;;;;;;::clodxk0KXWWMMMWX0kdl:'.                 .;NMMWMWx'  .'xNMMMWOl;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;;;;;;;;;;;cc;;;;;;;;;;;;;;;lOWMMMNd'  .'xWMMMM0.                  ...,codk0XNWMMMMWNXK0OkkxddoooodkXMMk.
+.ll,'.  ..    .:oc'     .cMMN:;;;;;;;;;;;;;;;;;:cldxO0XNWMMWNKOdl;'.         ..KMMNckWMWkcdNMMMWkc;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;ckWMMMNo:kNMWkdWMMx.          ..,:ldOKNWMMMWNXKOkxolc:;;;;;;;;;;;;;;;;xMM0.
+;oc.'...        .:oc.   ..kMMK:xxxdol:;;;;;;;;;;;;;;;;;:cldk0XNWMMWN0ko:'.   .:MMKoc.'oKMMMMMWk:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cd:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;:kWMMMMMXd,.:kNMN,    ..;ldOKNMMMWNX0Oxdlc:;;;;;;;;;;;;;;;;;;;:ccc;lNMW:
+.lo;.             .co:.  ..kMMXKl:codkkkxoc;;;;;;;;;;;;;;;;;;;:coxOKNWMMMN0xl;xMMx.k....;XMM0c;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;:::ccclllllllllllodollllllllllllcc::;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;c0MMN:....x;0MMl;ldOXWMMMNX0kdoc:;;;;;;;;;;;;;;;;;;;;:ldxkkkxddXxNMWl.
+  ;ll'              .co:. ..xWMN0:;;;;;;coxkkxoc;;;;;;;;;;;;;;;;;;;;;clxOKNMMMMMMk.,d'.'0MNo;;;;;;;;;;;;;;;;;;;;;;;;;;::clllllllllccc:::;;;;;;;;cd;;;;;;;;;;:::cclllolllc:;;;;;;;;;;;;;;;;;;;;;;;;;;;oNM0,..oc.0MMWMMMNKOxoc:;;;;;;;;;;;;;;;;;;;;;;:oxkkkxoc:;;;;oKWMNc.
+   .;ll'              'll;. .lNMMKc;;;;;;;;;;:oxxxdl:;;;;;;;;;;;;;;;;;;;;;:cdkKNMN...lxNM0c;;;;;;;;;;;;;;;;;;;;::clloollcc::;;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;;;;;::cllollc:;;;;;;;;;;;;;;;;;;;;;;:0MNxl'.,NWN0koc;;;;;;;;;;;;;;;;;;;;;;;;:odxxxoc;;;;;;;;;;dNMMK;
+     .:oc.              'll;..,0MMXl;;;;;;;;;;;;;;coxxxdc;;;;;;;;;;;;;;;;;;;;;;:xW0'.oWWk;;;;;;;;;;;;;;;;;;;;;lllc::;;;;;;;;;;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;;;;;;;;;;;:cloolc;;;;;;;;;;;;;;;;;;;;;xWWd.'KWo;;;;;;;;;;;;;;;;;;;;;;;;coxxxdoc;;;;;;;;;;;;;;kWMWx.
+       .coc.              ,ll;..oNMWk:;;;;;;;;;;;;;;;;:oxOOxl;;;;;;;;;;;;;cok0XXK0OdkMWd;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;:looc;;;;;;;;;;;;;;;;;;;oWMOOKXXK0kdl;;;;;;;;;;;;;;:lxkOkoc;;;;;;;;;;;;;;;;;lKMMK;
+         .co:.              ;ll;.,OWMNd;;;;;;;;;;;;;;;;;;;:lxOkdc;;;;;;cxKXOdc;'...oMWd;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;::;;;;;;;;;;;;;;;;;;;;oWMx..';cokKXOo;;;;;;;;lxOOxl:;;;;;;;;;;;;;;;;;;;c0WMNo.
+           'co:.             .;ll;.:KMMXo;;;;;;;;;;;;;;;;;;;;;:okOxl;;dWW0lc::::::kWMx;;;;;;;;;;;;;;;;;;;;;;::ccclllllllccc:;;;;;;;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;;;;;;;::ccccccccc::;;;;;;;;;;;;;;;;;;;;;;;;oWMO::::::cxKWXl;;:dkOxl:;;;;;;;;;;;;;;;;;;;;;cOWMWx.
+             'll;.             .:ol;'lXMMKl;;:c:;;;;;;;;;;;;;;;;;;lxOkkKXXOo:....'NMO;;;;;;;;;;;;;;;;;:clloollccc:::::::cclllollc:;;;;;;;;;;;;;;cd;;;;;;;;;;;;;;:cllolllccccccccclllollc:;;;;;;;;;;;;;;;;;;;xMW;....,lxKNKdxOko:;;;;;;;;;;;;;;;;;;;c:;;ckWMWk,
+               ,ll,              .:ol,'dNMM0l;;cl:;;;;;;;;;;;;;;;;;;;cxOOddk0XKxc0MX:;;;;;;;;;;;;;;clolc::;;;;;;;;;;;;;;;;;;;;;:clolc:;;;;;;;;;;cd;;;;;;;;;;;cloolc:;;;;;;;;;;;;;;;;;;:clooc:;;;;;;;;;;;;;;;;KMXcd0XKOxxOOkl;;;;;;;;;;;;;;;;;;;;:lc;;cOWMWk,
+                 ,ll,              .coc,'dNMMKo;;lol;;;;;;;;;;;;;;;;;;;;ck0kl:lxXMMo;;;;;;;;;;;;;;;::;;;;;;;;;;;;:lloolc:;;;;;;;;;;:looc;;;;;;;;cd;;;;;;;;:lolc;;;;;;;;;;:ccc:;;;;;;;;;;;;:cll;;;;;;;;;;;;;;;lWMNkoclk0kl;;;;;;;;;;;;;;;;;;;;;lol;;l0WMWk,
+                  .;ll'              .coc''oXMMXd:;ldo:;;;;;;;;;;;;;;;;;;;;o0XkxNMK;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;lxkkkOO000Odc;;;;;;;;:lol:;;;;;cd;;;;;;colc;;;;;;;cdkO000000Od:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;OMNdkX0o:;;;;;;;;;;;;;;;;;;;;cooc;:dKMMNx'
+                    .:oc'              'lo:'.lKMMNkc;cddl;;;;;;;;;;;;;;;;;;kNNKKMMo;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;:ldO0xc;;;;;;;;cooc;;;cd;;;:lol:;;;;;;lk0Oxoc:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;lWMWNNKo;;;;;;;;;;;;;;;;;;:odo:;lkNMMKl.
+                      .:oc.              ,ll;..:OWMWKd:;oxdl;;;;;;;;;;;;;;;kWx.xMN:;;;;;;;;;;;;;;;;;;;;:cldxkO00KKKKK00Okdl:;;;lkkl;;;;;;;;:ooc;cd;;lol;;;;;;;oOkl;;;:coxO0KXXXXXXKK0Okxol:;;;;;;;;;;;;;;;;;;;;KM0.OMx;;;;;;;;;;;;;;;:oxdc;cxKMMNk:.
+                        .coc.              ,ll,..,oKMMNOo;:oxxl;;;;;;;;;;;;;xW0NM0;;;;;;;;;;;;;;;;;ox0XNWWWNK0OOkkkkkOOKXNWWXOd:;:dd:;;;;;;;;:ooldcol:;;;;;;lxo;;;cx0NMWXKOkkxxxxxkkO0XNWWWNKko;;;;;;;;;;;;;;;;kMWKWx;;;;;;;;;;;;;cdxdl;cd0WMWKo.
+                          .co:.             .;ll,. .:kNMMNOo::oxxo:;;;;;;;;;;cOMMk;;;;;;;;;;;;;;;;:0X0kdoc:;;;;;;;;;;;;;;:cdOXMW0o;:o:;;;;;;;;;ldxo:;;;;;;;ll;;:dKWWKxl:;;;;;;;;;;;;;;;;:loxOKO;;;;;;;;;;;;;;;;oMM0c;;;;;;;;;;:oxxdc;cxKWMMKd,.
+                            'co:.             .;ol'  ..ckNMMN0dc:ldxdoc;;;;;;;lWMd;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;lOWMKl;:;;c;;;;;;;:c;;;;;;;cc;;;oXMNxc;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;lWMd;;;;;;:lodddl:cdOXMMWKd,.
+                              'll;.             .:oc...cdxONMMMWXOdl:lddddol::lMMo;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cOMWk;:kO;;;;;;;;;;;;;;;;oKc:OMWk:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cWMklooddddocclxOXWMMNOo:'.
+                                ,ll,              .:ocxWMMMMMMMMMMMMNKOxolloddkMMo;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;oWMK0d;;;;;;;;;;;;;;;;;;lKXMNl;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cWM0dooodxO0XWMMMMMMWXXNWNO,
+                                  ;ll,              .coxKXxc:ccc:;,;lx0NWMWNXKXMMd;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;xWOc;;;;;;;;;;;;;;;;;;;;c0Wl;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;lWMWWMMWNX0kooxO00KK00O0WMMk.
+                                   .;ll'              .codlclc;..........,:codxWMO;;;;;;;;;;;;;;;;,,;,;;;;;;;;;;;;;;;;;;;;;;;;;;cdOKK:ol:;;;;;;;;;;;;;;;;:colxNxc;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;oMWl;;,'.............:lkWMW:
+                                     .:oc'              'lo:'.,:ccc::;,,,,,,;:cXMX;;;;;;;;;,,.'..'..'..'..,.';;;;;;;;;;;;;;;;;cxxl;lKdKWWXkc;;;;;;;;;;;o0NMNkdKokkd;;;;;;;;;;;;;;;;;;;;,,;'',',,,;;;;;;;;;;;;;;kMWo:'..........';ccc,dWMNc
+                                       .:oc.              ,lolc'.....',,;;,,'..lMWl;;;;;,'. ...'..'..' .. .. '..,;;;;;;;;;;;;;;;;;;;lkkOOOOo;;;;;;;;;;;dkkxxkkc;;;;;;;;;;;;;;;;;;;,',... .. '..'..'..;,;;;;;;;:XMO.':cccc::cccc:'.'oXMMO,
+                                         .co:.              ,lok0ko:'...........XM0;;;;,. '..'..' .. .. ...'..'..;;;;;;;;;;;;;;;cldd:;:ldxxxxxxxxxxxxxxxxxdl:;;ool:;;;;;;;;;;;;;'.' .. .. '..'..' .. ...,;;;;;oMM:.............;d0WMWO:.
+                                           .co:.             .;loOWMMWXK0kkxxl..cMWo;;;.'..'..' .. .. '..'..' .. .;;;;;;;;;:ldddol:;;;;;;;;;;;;;;;;;;;;;;;;;;;;:coddddc;;;;;;;;'. .. '..'..'... .. .. '..,;;;;KMK..',,,;:coxOXWMMNOl.
+                                             'lo;.             .:odxdxOXMMMXl....kMNc;;..'..' .. .. '..'..' .. ..';;;;;;:oxdl:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;coddo:;;;;... '..'..' .. .. '..'..'..;;;xMW;..oNMMMMMWNX0xl,.
+                                               'll;.             .:ol;cNMWd......'XMXc;;'.. .. '..'..'..' .. ...;;;;;:oxdc;;;;;;;;;;;;;;KK:;;;;;;;;;;;;;:KO;;;;;;;;;;;;;;ldxo:;'.'..'..' .. .. '..'..' ..';;oWMx.....xWMMk,..
+                                                 ,ll,              .coodxo'.;ccc:::0MNl;;;;'.,..'..' .. ...'.';;;;;cxxl;;;;;;;;;;;;;;;;;KMx;;;;;;;;;;;;;oMK;;;;;;;;;;;;;;;;;lxxc,''... .. ...'..'..' ...;;;oWMk:ccc:'.;KMMk.
+                                                   ;ll,              .:l;:loo;......xMWx;;;;;;;,,,','',,,;;;;;;;;lxd:;;;;;;;;;;;;;;;;;;;lWWd;;;;;;;;;;;cXWo;;;;;;;;;;;;;;;;;;;:dxl;,',..'..'..'..'.,',;;;;xWMx.....':lc:OMMO.
+                                                    .;ll'              .,. .;ll:'....cNMXo;;;;;;;;;;;;;;;;;;;;;lkd:;;;;;;;;;;;;;;;;;;;;;;lKWKdc:;;;::okNNd;;;;;;;;;;;;;;;;;;;;;;:dxl;;;;;;,,,,;;;;;;;;;;c0MNl..........;oXMMk.
+                                                      .:oc.              ..   'cocdOO0NMMMKo;;;;;;;;;;;;;;;;;:xd:;;;;;;;;;;;;;;;;;;;;;;;;;;lkKNNXXXNNX0d:;;;;;;;;;;;;;;;;;;;;;;;;;:xxc;;;;;;;;;;;;;;;;:kWMWd;;;,;;;:cldxONMMO.
+                                                        .:oc.              .    'loKMMMNMMMMXxc;;;;;;;;;;;;;dkc;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;:cccc:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;ckd;;;;;;;;;;;;;ckNMMMMMMMMMMMMMMMWNX0xc.
+                                                          ;ol;.                  .ONWMMXlNMMXWWKxl;;;;;;;;cko;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;okc;;;;;;;;cxKWMMMNx;;:cccccc:;,'..
+                                                          .lo,,,                 ,WldMMMxKMW,;K0NMNOdl:;;ok:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;:kd;;;:okKWW0KMMO.
+                                                           ,oc. ..               OK,,XMMWNMMOOlcoKMMMMNK0Koc;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cOOOKWMWOox;xMMd
+                                                            ;oc.  ..            'Wl';OMWMMMMMMMMMMMMMMMMMWMWNK0kxolc:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;:cldxOKNWMMMMMMWXKKWWMW:
+                                                             ,ll.               dNlOXkXNNMMMxccOMMMMMXkookdKMMMMMMMMWNXK0o;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;lxxkO0KXNWMMMW0kddkNWWMMMMMMNKOc.
+                                                              .co:.             XWKxx0XO0MMMxd0MMMWx:.'do,.,0MMMMMMMMMMMMWOc;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cOWMMMMMMMMMMMNl.....'okoOWMMMNc.
+                                                                ;lo:..';:lodxkOKKxxKXkldNMMMMWWWWMNd'.xc.....ckXMMMMMMMMMMMWOo:;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;:d0WMMMMMMMMMMW0o,........ld.,kMMMWc
+                                                               ..kKONNOdolcckN0dkKKxlxNMMN0xl:::cxNM0,0'.......';lxOKXNWMMMMMMWKkdc:;;;;;;;;;;;;;;;;;;;;;;;;;:ldOKWMMMMMMWWX0kdc,..........'x:...xMMMK.
+                                                                .cNMMMNKkddXOdOXKxlkWMW0o:;;;;;;;;oMMocx;.............',;:cclldOXWMWXK0OkxdddoooooooddxxkO0XNWMMMNdoolc:;,'..............;od;....kMMMK.
+                                                                 .'lOXWMMMMW0X0dlOWMXx:;;;;;;;;;;;cWMd.,lol;'....................,xWMN0KKXNNNWWWWWWWNNXXK0OkdOWM0,...................':lol,....,kMMMW:
+                                                                     .,lWMMWNNkKMM0o;;;;;;;;;;;;;;OMMOkOOOOOxolc,..................oWMk;;;;;;:::::::;;;;;;;;oWMk'................':lolc'.....'oNMMMX:
+                                                                       .lNMMMMMMMx;;;;;;;;;;;;;;;dWMWXKOO0XWW0l:llol:'..............oWMx;;;;;;;;;;;;;;;;;;;oWMx'.............';lolc,.......'oXMMMWk'
+                                                                        ..;::kMMX;;;;;;;;;;;;;;;xNOdc;;;;;;cOMWd...':looc,...........xMWo;;;;;;;;;;;;;;;;;lNMO'...........'cooc,.........;xNMXNMMK;
+                                                                           .,NMM0;;;;;;;;;;;;;:dd:;;;;;;;;;;;kMW;......';lol;'.......'0MWk:;;;;;;;;;;;;;:kWMX,.........'coo:'.........'cOWW0c''dNMWd.
+                                                                          ..KMMMK;;;;;;;;;;;;;:;;;;;;;;;;;;;;xMW:..........,coo;......;WMWXkc;;;;;;;;;:xXWMW:........,oo:'..........;dXMNx;.....,0MMO.
+                                                                          .xMMMMWc;;;;;;;;;;;;;;;;;;;;;;;;;;oNMM0o,...........,ldc'....kMWxOKOdc:;:coOK0xWMk.......;do,..........,o0WW0l'........'kMM0.
+                                                                         .:WMMMMMO;;;;;;;;;;;;;;;;;;;;;;;;cOWWkdKMWOl'...........cdc...;WMKooxO00000Oxoo0MW;.....,do,.........'lOWWKd;............'kMMO.
+                                                                        .'XMMMkxMWl;;;;;;;;;;;;;;;;;;;;;lOWMWK,'':xXMNkc'.........'lx,..0MWxooooooooooodNMO.....cx;........'ckNMXx:....',;cllllc:;,'KMMo.
+                                                                        .dMMMN,'KMNc;;;;;;;;;;;;;;;;:lkXMWOc:XXdk0:':kXMNkc'........,x:.oMMOoooooooooooxMMl...'dl.......'ckNMNk:'.':okKNWWWNNNNNWWWXXMMW0o'
+                                                                       .,WMMMo..,KMNl;;;;;;;;;;;;;;;lWMNK0ookdcddoX'..'ckNMNkc'......'xc;WMKooooooooooo0MN,..,k:.....'ckXMNkc'.;o0NWN0xoc;,''.'',:ldONMMMMW0l.
+                                                                      ..kMMMK'...,0MWd;;;;;;;;;;;;;;;kMWlK0ocxdcdOWd.....'ckNMXkc'....'k:NMNoooooooooooXMX'.;k,...':xXMNkc'.,oKWMMMNKKKKXXKK0OOxdl:'.':dKMMMMXo.
+                                                                      .;WMMMc.....'xWMO:;;;;;;;;;;;;;cWMKllxocxkloNd........'ckNMXx:'..;OXMNdooooooooooNM0.,k,.':xXMNkc'.,ckNMMMNXK0OkkxxxkkkO0KNWMN0d;.':kWMMMXc.
+                                                                     ..kMMMK'......'XMMNx:;;;;;;;;;;;cWMKdllxxldKO:............'cxXWXx:'xWMWdooooooooodNMO'k;cxXWXkc'.;d0WWXOxoc:;;;;;;;;;;;;;;;;:ld0WWO;..;kWMMMO'
+                                                                     .,WMMMl.......;WMMMMNx:;;;;;;;;;OMWooOockXx;.................':kNMXOMMNoooooooooooNM0OKXMXx:'..;OWWKdc;;;;;;;;;;;;;;;;;;;;;;;;;;cXMWx'..:KMMMN:
+                                                                     .oMMMN'.......cMMMMMMMWOo:;;;;lKMMkdNKKKd,......................'l0MMMWxooooooooodNMMMWOc'....cNMKl;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;OMMMK;..'kMMMWc
+                                                                    ..0MMMk........oMMMMMMMMMMWXKKXMMMW,.lMW:...........................:xMMKoooooooookMMXx;......,NM0;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cNMMMMN;..'xMMMWc
+                                                                    .'NMMMl........dMMMMMMMMMMMMMMMMMMW,.,NMk............................'KMWdooooooooXMX'........cMMo;;;;;;;;;;;;;;;;;;;;;;;;;;;;;:dNMMMMMMX,..'kMMMN,
+                                                                    .;WMMW;........xXNMMMMMMMMMMMMMMMMK...OMX'............................dMMkooooooodWMx.........oMWl;;;;;;;;;;;;;;;;;;;;;;;;;;coONMMMMMMMMMx...'KMMM0.
+                                                                    .cMMMW'........oXOMMMMMMMMMMMMMMMMo...oMW;............................cWMX000OOOO0MMl.........xMWc;;;;;;;;;;;::;;;;;;;;;;oXNWMMMMMMMMMMMMN,...:WMMMc
+                                                                    .lMMMN'........cNcNMMMMMMMMMMMMMMX'...:WMl............................:WMKkkkOOOOKMMl.........xMN:;;;;;;;;;;;x:;;;;;;;;;;lMMMMMMMMMMMMMMMMc....OMMM0.
+                                                                    .cMMMN'........,WllWMMMMMMMMMMMMW:....,WMd............................:WMXOxoooookMMl.........dMWc;;;;;;;;;;dX:;;;;;;;;;;lMM0xk0XMMMMMMMMMo....cMMMW,
+                                                                    .:WMMW,.........00'oWMMMMMMMMMMNc.....'WMx............................:WMK0XXKOxdkMMl.........:WMx;;;;;;;;;oWN:;;;;;;;;;;oMMxccccdNMMMMMMMc....,NMMMc
+                                                                    .'NMMMl.........cWl.:0WMMMMMMWk,......,WMd............................:WM0oodkOKXNMMc.........'0MNc;;;;;;:xWMMo;;;;;;;;;;kMWocccccoNMMMMMX'....'NMMMl
+                                                                    ..OMMMO..........xNc..:dO00ko;........:WMc............................;NM0oooooooOMMc..........;XMXd:;:cxXMWWMK:;;;;;;;;cNMKcccccccdWMMMWc.....,NMMMc
+                                                                     .:WMMWc.........'xNo.................dMW,............................;WM0oooooookMMc..........'kMMMWNWWWXOldNMXo;;;;;;oNMMXlccccccckMMX:......:WMMW,
+                                                                      .xMMMX;..........:OOc'.............,XMO.............................:WMOoooooookMMc.........'kMWkoxxxdocccco0WMN0OO0XMWOWM0ccccccclXMX,......xMMMK.
+                                                                      ..0MMMX:...........,::'............kMN;.............................:WMOoooooookMMl.........oMMxccccccccccccclxO0KKKWMO.OMWocccccccdWMd.....:WMMMc
+                                                                       .'OMMMWd'.......................'kMWc..............................:WMX00000KKNMMl.........0MNlccccccccccccccccccccXMXoXMNoccccccccXMX'...:NMMMk.
+                                                                        ..oWMMMNx;'..................'cKMXc...............................cWMKkkkkxxdkMMl.........cNMXklcccccccccccccccccoWMMMNOlcccccccccOMN,.,dWMMMO.
+                                                                          .,kWMMMMXko:,'.........',cxXMNx,................................cMMOoooooooxMMo..........,dXMWKOdlccccccccccclxNMMNklcccccccccclKMWokNMMMWo.
+                                                                            .'o0WMMMMMWNX00OkkO0KNWWXOl'..................................lMMkoooooooxWMo............':d0NMWX0kdollloxOXMMXxlccccccccccldXMMMMMMMNx'
+                                                                               .'cdOXWMMMMMMMNkxdoc;'.....................................oMMkoooooooxWMd................':okKNMWWWWMMMW0dcccccccccccokXMMMMMNKx:.
+                                                                                    ..,:clxMMX'...........................................xMMxooooooodWMx.....................';:lKMMNOocccccccccclxKWMM0l:;'.
+                                                                                         ..XMW:...........................................kMMXK0000000WMO.......................,XMNklccccccccclx0WMWMMX.
+                                                                                          .kMMd...........................................0MWxxxkkkkkkWM0.......................cMMxcccccccccoONMNkcxMMx.
+                                                                                          .cMMK'.........................................'XMNdooooooooXMK'......................oMWdccccccccOWM0l'.'KMM:
+                                                                                          .'NMW;.........................................,NMNoooooooooKMN'......................xMWoccccccclNM0....;WMN.
+                                                                                          ..OMMd.........................................;WMXooooooooo0MW;......................OMNlccccccclNMk....dMMk.
+                                                                                           .cMM0.........................................cMM0oooooooooOMM:......................0MNlcccccccoWMx...'KMMc
+                                                                                           .'WMW;........................................dMMOoooooooooxMMo......................KMXccccccccdWMo...cMMN'
+                                                                                          .:0MMMd........................................OMMxooooooooodWMk.....................'XMXccccccccdMMl...kMMWx'
+                                                                                       .'oKMMNKMK'......................................'XMWdooooooooooNMK'....................'XMKccccccccxMM:..,NMKWMWk:.
+                                                                                    .'lOWMW0l'cMW;......................................;WMXoooooooooooKMN,....................,NM0cccccccckMW:..cMN,;xNMMXx;.
+                                                                                 .'lOWMWKd;...;WMl......................................oMMOoooooooooookMMl....................,NMOccccccccOMW;..kMX'..'cONMMXx;.
+                                                                              ..cONMMKd;.';;,''NMk......................................0MWxooooooooooodWMO....................;WMOccccccccOMN,.'KM0.''...,lONMMXd,.
+                                                                            .,dXMMXx:;colc,....0MO.....................................;WMKoooooooooooooKMN,...................;WMkcccccccc0MN,.'NMx.',;:c;'.,lOWMW0c.
+                                                                          .'xWMWOc:x0xc''''',;:KMk.....................................kMWxoooooooooooookMMd...................:MMxcccccccc0MN,:xWMKdc'..,codo;',oKMMXl.
+                                                                         .,XMMk;..:oddddxxxxxxxdo,....................................;WMKoooooooooooooooXMX,..................cMMxccccccccKMNOMWXKKNMNxollloON0;.'cKMMk.
+                                                                        ..0MMd.......................................................'KMNdoooooooooooooooxWMk..................lMMdcccccccc0MMWMKccclxWMXc::;;,'....'kMMk.
+                                                                        ..KMMd'.....................................................,0MM0kkkkkkkkkkkkkkkkkXMMx'................oMWdccccccccOWNKklcccccOMW;...........oMMX.
+                                                                         .;KMMNOdlc;,,''...............................'''',,;;::clxNMMMMMMMMMMMMMMMMMMMMMMMMMKl;;,,'''........xMWocccccccclllcccccccc0MN,....'';:lxKWMNc
+                                                                          ..cxKNMMMMWWNNXKK000OOOOOOkkOOOOOOO0000KKKXXXNNNWWWWMMMMMMN0OOOOOOOOOOOOOOOOOOOOOOOKWMMWWWNNNXXKK000ONMNlccccccccccccccccclOMMNO00KXNWWMMMNOl.
+                                                                              ..';cloxkkO00KKKXXXXXXXXXXXXXXXXKKK000OOkkkxxddollc:;'.                        .':lodxxkkOO000KKXMMNlccccccccccccccclxXMMNXXKK0Okxol:'.
+                                                                                             .................                                                               ..xMMN0kxdollccllldk0NMMXo...
+                                                                                                                                                                               .:kXWMMMWWNNNNWWMMWXk:.
+                                                                                                                                                                                  .';cldxkkOkkdo:'.
+</script>
+<script type="text/plain" id="arte-sim">
+                                                                                                  .....'''',,,,,,,,''.........
+                                                                                    ..';:lodkOO0KKXXXNNNNNNNNNNNNNNNNNNNNNNXXKK0Okxdlc:,'..
+                                                                           ..,:ldk0KXNWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWNNXKOxl:,..
+                                                                     ..;lx0XNWWWWWWWWMWWWWWWMMMMMWWWWWWWWNNNNNNNNNNNNNNWWWWWWMMMMWWWWWWWWWWWWWWWWNKOxl;.
+                                                                .':dOKNWWWWWWWMMWWWWWWWNX0Oxdoc:;,'.......           ......',;:cloxOKXNWWMMWMMMWWWWWWWWNKkl;.
+                                                            .;okKNWWWWWWWMWMWWNKOxoc;'..                                               .';cox0XNWMWWMWWWWWWWN0d:.
+                                                        .,oOXWWWWWMWWWWWXOdc,..                                                                ..;lkKNWMMWWWWWWWN0o;.
+                                                     .cxKNWWWWWWWWWKkl;.                                                                             .'cxKNWMWWWWWWWXkc.
+                                                  .ckXWWWWMMWWN0o;.                                                                                       .,oONWMWWWWWWXOc.
+                                               .ckXWWWWWWMWKo;.                                                                                               .;xXWMWWWWWWXk;.
+                                             ,xXWWWWWMWNOc.                                                                                                       'oKWWWWWWWW0l.
+                                           ;ONWWWWWWNO:.                                                                                                             'dXWMWWWWWKd'
+                                         ;ONWWWWWWKl.                                                                                                            ..     :OWMWWWWWXd'
+                                       :ONWWWWWNk,                                                                                                                .....   .dXWMWWWWXx'
+                                     ;ONWMWWWNd.                                                                                                                   ......   .cXWMWWWWXd.
+                                   .xNWMWMWNx.                                                                                                                       .......  .lXMMWWWWK:
+                                  :KWWWWWWk'                                                                                                                         .........  .dWWMWWWNd.
+                                .dNWMWWMK:                                                                                                                           ..........   '0MMMWWWO'
+                               .kWWMMMWx.                                                                                                                             ........''.  .dWMWWWWK;
+                              ,0WWWMWN:                                                                                                                              ..........','.  :NMWWWWX:
+                             ;KWWWWWK'                                                                                                                               ..........',,,.  ,XWWWWWXc
+                            ;KWWWWW0.                                                                                                                                ...........',,,'. ,KMWWWWX:
+                           ,KWWWWW0.                                                                                                                                 ...........',,,;,..,XMWWWWK;
+                          .OWWWWM0.   .                                                                                                                             ............',,,;;,..;NWWWWW0.
+                         .xNWWWWX'   ...                                                                                                                            ............',,,;;;,..lWWMWWWd.
+                         cXWWWWW:   ....                                                                                                                          ..............',,,;;;;,..kMMMWWX;
+                        .0WWWWWk   ......                                                                                                                       ...............',,,;;;;;;'.'XMWWWWk.
+                        oNWWWWN'  ........                                                                                                                  ..................'',,,;;;;;;;..oWWWWWN:
+                       .0WWWWWx  ..........                                                                                                               ....................',;;;;;;;;;:,.'XMWWWWk.
+                       :NWWWWN,  .............                                                                                                        .....................''',;;;;;;;;:::;..xMMWWWX,
+                       xWMWWW0. ................                                                                                           ................'''',,,,;;;::::ccclooodddddxxxxxdoOWMWWMWl
+                      .0WMMWWo  .'........................................'''''',,,,;;;;;;::::cccccclllllooooodddddxxxxkkkkkkOOOOO00000KKKKKKXXXXXXNNNNNNNNWWWWWWWWWWWWWWWWMMMMMMMMMMMMMMMWWMMMMWWWWk.
+                      ,XWMMMWKkO000000KKKKKKKKKKXXXXXXXNNNNNNNNNWWWWWWWWWWWWWWWWWWMMMMMMMMMMMMMMMMWWMMMMMMMMMMMWMMWWWWWWWWWWWWWWWWWWWWWWWWNNNNNNNNNNXXXXXXXXXXKKKKKKKKK0000000KKKKKK000000000KNMWWWWX'
+                      cWWWMWMWWWWWWWWWWWWWWNNNNNNNXXXXXXXXKKKKK0000000OOOOOkkkkkkxxxxxxddddddooooooolllllllllcccccccccccccc::::::ccccccccccccccccccccclllllllllooooooddddddddxkOOOOOOOOOO000Ox0WWWWWW:               ........
+                      oWWWWWXc;:::::::;:;;;::::;;;;;;;;;;;;;;;;;;::::::::::cccccccccccllllllllooooooodddddddddddxxxxxxxxxxxxkkkkkkkkkkkkkkkkkkkkkkkOOOOOOOOOOOOOOOOOOOOOOOOOO000KKKKKKKKKKKKKkOWWWWMWo.            .......;;;,..........
+                      dWWMWWk'cxxkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkOOOOOOOOOOOOOOOOOOOO00000000000000KKKKKKKKKXXNNNNNNNNNNNNXKWWWWWWk.           .'.,;;;;;;;;,'...';;;;,.
+                      kWWMWWo'dOkkkkkkkkkkkkkkkkOkkkkkkOOOOOOOOOOOOOOOOOO00000000000000000KKKKKKKKKKKKKKKKXXXXXXXXXXXXXXNNNNNNNNNNNNNNNNNWWWWWWWWWWWWWWWWWWWWWWWWWWWMMMMMMMMMMMMWWWMMMMMMMMMWWMMWMWWW0.           .',;;;;;;;;;;,;;;;;;;;:;
+ ...                 .0WWWWWKOXNNNNNNNNNNNNNNWWWWWWWWWWWWWWWWWWWWWWWWWWWWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWWWWWWWWWWX'           .;;;;;;;;;;;;;;;;;;::;::.
+ .''...              .KWWWWWMMMMMMMMMMMMMWWWMMMMMMMMMMMMMMMMMMMMMWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWWWWWWWWWWWWWWWWWNNNNWWWWWN;            '::;;;;;;;;;::;;:::::c;
+.'''''..             'XWWWMWWWWWWWMMMMMMMWWWWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWWWWWWWWWWWWWWWWWWWWNNNNNNNNXXXXXXXXXKKKKKKKKK00000000OOOOOOOXNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNOlccccloooo:;KMWWWWl.            ':::::::::::::::::cl:.
+.'''''..             ;NWWWMXOKKKK00OOOOOKNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNXxccccccccccc::::::::::::::::::::::;::::::::::::::::kXNNNXXXXXNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNk:;;::llll:'kMWWWWx.             .;c:::::::::::cllc,.
+.''''''.             lNWWWWd.:ccc:;;;;,cKNNXNNMMMNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNXo;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;xNNNNNNNMMMMMMMMMNNWWWWWWWWWWWWWWWWWWWWWWWWWWWNd;;;;:ccc:'dWWWWW0'.              ':cc::::cclll:'.
+.'''',.              dWWWWWl.;:::;,,,,;KNNNNNNNMMMMMMMMMNNNWWWWWWWWWWWWWWWWWWWWWWWWWWXc,,,,;;;,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,lNWWWWWMMMMMMMMMMMMMWWWWWWWWWWWWWWWWWWWWWWWWWWWWX:;;;;,,,,.cWWWWWWO:.              .,ccllllc;'.
+.'',,.              .OWWWWWc.,,,,'...'kWWWWWWMMMMMMMMMMMMMWWWWWWWWWWWWWWWWWWWWWWWWWWWWO,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,0WWWWWMMMMMMMMMMMMMMMMMWWWMMMMMMMMMMMMMMMMMWWWWWWo,,'',,,,.,NMWWWWWWk.               ..,'..
+ ,,'.              ,kNWMWWW' ....    .NWWWWWMMMMMMMMMMMMMMMWWWWWWMMMMMMMMMMMMMMMWWWWWMN:'''''''''''''''''''''''''''''''''''''''''''':NMMWWMMMMMMMMMMMMMMMMNMMMMMMMMMMMMMMMMMMMMMMMMMMMO,'..,,,,.'XMWWWWNWWO.
+ ,'               lXWWMWWWN. ....    cWMMMMNMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWWo''''''''''''''''''''''''''''''''''''''''''''lWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMX;'..',,,..OMMWMWkNWWd.
+ .               cXWXNMMWWN. ....    dMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMk............................................cWMMMMWMMMMMMMMMMMMMMMWMMMMMMMMMMMMMMMMMMMMMMMMMMMN:'..',,,..xMMMWWOKMWK.
+                .0WNoXMMWWX. ....    kMMMMWWMMMMMMMMMMMMMMMNMMMMMMMMMMMMMMMMMMMMMMMMMMMk                                            ,WMMMMMNMMMMMMMMMMMMMWMMMMMMMMMMMMMMMMMMMMMMMMMMMMX:'..',,,'.lWMMWWXNWWK.
+                ,XWKoNMMMMK. ....    xMMMWMMWMMMMMMMMMMMMMNMMMMMMMMMMMMMMMMMMMMMMMMMMMMd                                            .XMMMWMMWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMM0,...'',,'.:WWWWWNNWWO.
+                ,XWNOWMMMM0  ....    cMMMMMMMWMMMMMMMMMMMWMMMMMMMMMMMMMMMMMMMMMMMMMMMWWc                                             oMMMMMMMMMWWNNNWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWo....',,,'.,NMMWWWWWNc
+                .0WWKWMWWM0  ....    .NMMMMMWWMMWWNMNWWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMK.                                             .KMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMW0' ...',,,,..KMMWWWWWd.
+                 oNWWWMWWMO  .....    oMMMWWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWc                                               'XMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWWX:  ...',,,,..OMWWWWNo.
+                 .xNWWMWWWk  .....     kMMMWWMMMWWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWd.                                                'KMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWK:  ...',,,,,..xMMWMWk.
+                  .oNWWWWWx  .....     .OMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWd.                   .;coxxxdo:.                    .kWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWO,   ...',,,,,'.oWWWWWO.
+                   .kWWWWWd  ......      dWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMXc.                 ,xKWMMMMMMMMMWXx,                   :KMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWXo.   ...',,,,,,'.cWMWWWK.
+                   .kWWWWWo  .......      ;KWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMNx'                .:0WMMWWNK00KXNWMMMWKo.                 .lKWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWKd'   .....',,,,,;,.;NMMWWN,
+                   .kWWWWWl  ........       cKWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWXx,.               .lXMMMNx;..,,,;;:lkKWWMWWO;                  ;kNWMMMMMMMMMMMMMMMMMMMMMMMMWNOc.    .....',,,,,;;,.'XMMWWN:.
+                   .OWWWWW:  ........         ;kNMMMMMMMMMMMMMMMMMMMMMMMMMMN0o'                .dNMMWXo.   :ddddddolcokXWMWWKl.                 .;d0NWMMMMMMMMMMMMMMMMWWKkc'     ......',,,,,;;;;.,KMMMWW0l'
+                   .KWWWWW;  '.........         .:xKNWWMMMMMMMMMMMMMMMWWXOl,.                'xNMWW0c.,llloddddxxxxxxdlldONMWWNx,                   .,cdk0KXNNNNXXKOxo:'.      .......,,,,,;;;;:okXWMMMWWWMWKd,.
+                 .,dNWWWMWc..'''''......            .;lxO0KXNNNNNXK0koc'.                  ;OWMMNk;';odddxxxxxxxxxxxxxxxdookXWWWW0c.                       ......           .........,,,,,,,;lkNWWWWXKXWMMMWWWW0l.
+               ;dKWWWWWMMMWXko;''''''....                 ........                       :0WWWXd,,cddddxxkO0KKKKK00OkkkkkkkkxkKNWWWNd'                                      .......',,,,,,:dKWWWW0o;...':xNWWWWWWKl.
+             :ONWWWWWWX0OXWMMWNOl,''''.....                                           .lXMMWKo;:odxxxO0XNWWNKOkO0XNWWNXK0OOOOOkk0NWWWW0c.                                  ......',,,,,,:xNWWWNx,.   ......lKWWWWWWk'
+           ,ONWWWWWOc.    'oKWMWWXx:''''''...                                       ,kNMMW0l:oxxk0KNWMN0d:.       .'cxKWMWWXK00OOO0XWMMMNx;.                               ....',,,,,,lONWWWKl.        ......dNMWWWWK,
+         .oXWWMWWO,          ,xNMWMW0o,'''''...                                  .lKWMMWOlcdO0XNWWN0o;.                .'ckXWMWNXKKKKXWWMMWXd,.                           ...',,,,,;o0WWWNO:.    ';.   ..'''..:XMWWWW0.
+        .xNWWMMNc              .:0WMWWXx:,'''''...                            .;kNMMMW0xx0XNWMW0d;.                         .:dKWMMWNNXNWWWWMWXd;.                     ...'',,,,,;dKWWWNx'.     .ONWKo...''''..;XWWWWWx.
+        oNWMMMX'         .;l:     'dXWWWW0l,''''''...                       ,dXMMMMWX0KNWMWXx:.                                 .;o0NMMWWWWWMWWMWXk:.             .....'''',,,,:xXWWWXl.    .odc. .;kWNo''',,,..lWWWMWX'
+       ;XWWWWN,  ...   .dXNKd.      .:ONWMWXx;'''''''.....              .,oKWMMMMMWWWMWNOl'                                         .,lONWMMWWWWMWMMNOl'.    ......'''''',',,:kNWWW0c.      .o0NNk,..;KWO;,,,,,..KWWWWWl
+       xWWWWWo  ......lNNd.  ;x00,     'dXWWMNOc,''''''''.......     .,dKWMMMMMMMMMN0o,.                                                 'ckXWMMMWWWWWMWKd:'.''''''''''',,,:kNWWWO;.    .0Kk:. .lXWx'.'0M0;,,,,'.xWMWWWd.
+      .KWWWWN. ......xWK,  :KWKo;..''    .c0WMMWKo;'''''''''''.....;dKWMMMMMMWMWKd;.                                                         .:xKWMMWWWWWWWNOl;''''''''',:kNWWWk;.       ;d0WXo...kW0,.;KK:,;;;,.kWMMWWx.
+      'KWWWWK. .....oWX, .xWX:  'xNWNc     .,xNMMWXd;''''''''''':xKWWMWWMMMWXx:.                                                                 .;d0NWMMMWWMWN0o;,,,,,:ONWWNk,.            ,OWK;..kM0,,,;,;;;;,,KMMWWWo
+      .KWWWWX..'''''xXc..OMO. .xWNd,.         .oXMMMNk:'''''':dKWMMMMMMWXkc.                                                                         .,lkXWMMMMMWW0d::kNWWNx,                 lWN:.'xx;,,;;;;;;'cWMMWWN;
+      .0WWWWW:.'''''''..xMK. ,KWx.              .c0WMMNOc,;o0WMMMMMWXkc.                                 .',;::::;;,..                                    .:xKWMMMMMWWWWNx'                    cN0''',,,;;;;;;,,KMMWWWO.
+       xWWWWMO'',,'''''.ck,.'XWo                  .:OWWMWXNWMMMMNOl'                                  .,:ok0XNNNNXKOdc;'.                                     .:dKWMMMWWl.                      ,;',,,,,;;;;;,,kWMMWWX;
+       ,XWWWMWd'',,,'''''...lNx                     .,0MMMMMN0o,.                                   .,:dXWMMWNNWWWMWWNkc;'.                                       .cONMMWk'                   ..',,,,,;;;;;;,,kWMMWWNl
+        oNWWWWWo,,,,,,'''''...                      .oNMMWOc.                                      .;:OWMMMO;,;loxKWMMWXo;,.                                         .lKMMWk.               ..',,,,,;;;;;;;,;OWMMMWNo
+        .kWMWWWWx,,,,,,,''''''..                  .oNMMXo.                                        .,;OWMMMWOodxddxOWMMMMWd;,.                                           :KMMNo            ..',,,,,;;;;;;coxkXMMMMMNl.
+         .OWMWWWWO:,,,,,,,,''''...               ,KMMNo.                                         .,;xWMMMMW0xxxxxxOWMMMMWWo,'.                                           .dWMWO.       ..',,,,,;;;;;;;l0WWMMMMMMMMNd.
+          .xWWWWWWXd;,,,,,,,,''''''..           lWMWO.                                          .',lNMWNWWWKxxxxxxOWMMWWMWNl''.                                            :XMM0.   ..',,,,,,:ok0KXXK0WWWWXOxxkKWMMWKc,,,'.
+            cXWWWWMWKl;,,,,,,,,'''''''...      dWMWd                           .......         .',:XMMWxWMMXxxxxxxOWMWWWWMMXc''..     ..,;;;::;;,'..                        ;NMM0'.',,,,,;;ckNWMMMMMMMWWWx.....'lXMWWWWWWNX0o'
+             .xNWWMWWWKd:;,,,,,,,,,'''''''....lWMWo                       ..,;:loooolc:;,'.  .''';0MMMOcWMMXkxkkkkOWMMWNWMWMX:'''...,;:oxO0KXKK0kdl:;'.                    ..lWMMO,,,,,;;;dNWMMXxc:oOWMMW;,;;;;:l0MWWWX0XWMWWNk'
+               ,kNWMWMWWNOl;,;,,,,,,,,,,'''''cWWWk.                     .,:cx0NWWWWWWWX0xc:;,''''xWWMWl:NMMNkkkkkkOWMMWNNWWMM0,'',;:cxXWWWWWWWWWWWWKd:;'.                  ...0MMWl,;;;;;lWMMWd..,;::oNMWl,:::::dNMW0;..,ckNMWWK.
+                 ,kNWWWWWWWXxc;;;,,,,,,,,,,,,OMMW;                    .,:ckNWWWWWWWWWWWWWNkc:;'':NMMWK::NMMNkkkkkkOWMMWNXWMMWWo',::oXWWWWMWXXNWWWWWWWKc;,.                ....xMMMk;;;;;;dWMMN,;;:;:::xWMXxxxxxkKMWd',;::::xWMWWd
+                   'dXWWWWWWWWXkl;;;;;,,,,,,:NMMX..                  .;;lKWWWWWXkk0KXWWWWWWKl:;'dWMMW0:cNMMNOkkkkkOWMMWNXNWMWMK,::lXWWWMKc':oxk0XWMWNWK:,,.             ......oWMMO;;;;cd0WMMMKoc;;:cxXWX0kxxkOKNWNl:::;::cxWMMWd
+                     .:ONWWWWWWWWN0dc;;;;;;;cWMMX....                ,;:KWWWMN:.;dxxxOXWMWNW0:;;0MMWW0:cNMMNOOOOOOOWMMWNXNWMWWNc::ONNWMX;;dxxkkkkXMMNXNo,'.           ........xWMMO:lx0NMMMMMMMWKkdkNKd,.....';;:d0WKo:cld0NMWMWk'
+                        .lONWMMWWWMMWN0xoc;;cNMMN;.....             .''lNNNWWklxkkkkkkkXMMNXXc,;0MWWWKccNMMWOOOOOOOWMMWNXNWMWWNc::0XXWMXkkkkkkkkk0WMNKXx'.'         .........,XMMMNNWMWMMWkoloxOXWWWx'   .;;;;;;;::dXW0KNWMMMMMMWNd.
+                           .ckXWWWWWWWWWWWXKONMWWx........          ...lXKXWW0kkkkkkkkOXMMX0K:',xWMMMW0OWMMWKKKKKKKWWWWWWWMMMMK;;;d00NMW0OOOkOOO0NWWKOOo. .      ......'''...kWMMMMMWWMMWl.,,,,,;0Mk,.. ..;;;;;;;;::oNMWOxocco0WMWNx.
+                              .,oOXWWWMWMMWWWMWMWNc............     .. ,kOONWWKOOkkkOOXWMNkkx'.,:XMMMMMMMMMMWMMMMWWWWWWWMMMMMWd,,,;xxkNMWXK000KXNWWKxxd'  ........'''''''..,kWMMMMMMMWMWN;;:::::cXNc'.;;;:;;;;;:::::lOWK:;;;::cOMWWX;
+                                  .,lkKNWWWWWWWMMWNl'................. .;xdxKWWWNXKXNWWWXxdd, .,,dWMMMMMMMMMMMMMMMMMMMMMMMMMMNl,,'.'lodOXWWWWWWWWKxooc.  .'''''''''',,''''cKMMMWWNKOkNMMMOc:::::lNNc;;;;;;;;;:::::::okWXc::::;cOMMWN:
+                                       .;lx0XNWWWMMWO;'''''''''........  'coox0XNWWWWX0xllc. .,,cKMMMMMMMMMMWMMMMMMMMMMMMMMMWWXc,,.  ,clldxkOOkdlcc:'   '''''',,,,,,''',c0WMMMWd'....dWMMWX0000KXWWx::;;:::::::::::coKMXolccclkNMMW0.
+                                            ..,ckWMWWNkc,'''''''''''''''.  .;cccllollcc:;.  .,,lXMMMMWWMMMMMMMMMMMMMMMMMWNWMMMWNx;;'.  .,;::::::;'.   .,,,,,,,,,,,'',:xXWMMMWKc.......oXWMWMMMWNOkNNxc:::::::::::cld0WWWWNNXXNWWWW0,
+                                                 cXWWWWWKx:,,,,,,,,,,,,,,'.   .',,,,,'.   .,;:kWMMMMWkokKNWMMMMMMMMMWWXOdlxNMMWMWXd:,'..          ..',,,,,,,,,,,;:okXWMMMMMMK,..........dWMMM0;'';oKW0dlcc:::cclldkXW0odkKWMMMWWKl.
+                                                  .xWMWMWMWXOdc;,,,,,,,,,,,,'...     ...',;lONMMMMWXd::::coxkOOOOOkxocc::::lOWMMWMWN0dc;;,,'''',,;;;,,,,,;:coxOKNWMMMMMMMMMWWXl.........kMMWN;,:;:;:dXWX0kxxxxkOKNW0o:::::oKMMMWo
+                                                  cXWMWMMMWMMMWNKOxdlc:;;;;;;;;;;;;;;;clxOXWWMMMMNkc::::::::::;;;::::::::::::lONMMMMMMWNK0OkxxxxxxxkkO0KXNWWMMMMMMMWN0odNMMMMWW0;.......dWMWWk:::;;:oOWMMKKKKKKNMMWx::::::cOMWWWo
+                                                .xWMMWMW0okXWMMMMMMMMWWNNXKKKK000KKKXNWMMMMMMMWKxc;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cxKWWMMMMMMMMMMMMMWMMMMMMMMMMMMMWNKOd,...,xNMMMMWNd......'KMWMWKxllokXWMMXc:cc::dWMMWOc::clkNMWWX,
+                                               ;KWMMWWXl....ck0XWWMMMMMMMMWMMMMMMMMMMMMMMMWN0xl:;;;;;;;;;;;;;;;,,;;;;;;;;;;;;;;;;;cok0XNWMMMMMMMMMMMMMMWWNXKOkdlc:::;.... '0WMMMWW0,.....'xNWWWWWNNWMMMMk::::::oXMMMMNK0XNWWMWX:
+                                             .oNWWWWWO.    .,;::codkO0KXNWMMMWMWWWWWNXK0kdl:;;;;;;;,,,,,,,,,,,,,,,,,,,,,,,,,,,;;;;;;;;::loddxxxxxNMMMMWxc:::::;;;;,,,.      lNMMMMWNl......;KWWWWWWWMMMMXdcccclOWMMMMWWWWWWWKo.
+                                            .kWWWWWNl      .'',,,;;;::::cKWMWMWxccc::;;;;;;;;,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,;;;;;;;;;;;;;,dWMMMMXc;,,,,,,,,''.        .OWMMWWWx....;0WWXoxKWWWWWWMWNXXNWWWWW0odkkkdc,.
+                                           .0WWMMMX;        .'''''',,,,;dWMMMMX;,;;;;,,,,,,,,,,,,,,''''''''''''''''''''''''',,,,,,,,,,,,,;;;;;;;,,0MMMMWk:;,',,''''.           oNMMWWWO'.dNWWx;lKWWWO;:kKNWWWWWWXk:.
+                                          '0WMWMW0.          ...'''''',:XMMMMWd.,,,,,,,,,,,,'''''''......                 .....''',,,,,,,,,,;;;;;'cWMMMMNl;,''''..           .':kWMMMWWKXWW0::kNMWXl.   ..;:::;'.
+                                         .0WMMMM0.             ...''',;xWMMMWX'.,,,,,''''''''...                                  ...''',,,,,,;;;''0MMMMM0:;'..         .;oOXWWWMMMMMMWMWXl;oKWMWWXOkdc,.
+                                        .OWMMMMMWNX0xl;.          ..';:KMMMMMk..'''''''....                                            ...',,,,,,,.cWMMMMWd;,.       'o0WWMMWWNXK00NMWWWk,c0WMMWWWWWWWWWNXkc'
+                                        dWWWWWNXNWWMMMWWXkc.       .,;oWMMMMW:..'''...                                                     ..',,,,.'KMMMMMXc;,    .oKWMMWNKkolcllokNWWKc;xNMMWXOc'.',:lkXWWWWKd,
+                                       :NWWWWN,..';cdOXWWMWW0o'    ';;0MMMWWK. ...                                                           ..',,..xMMMMWWx;;'.,kWMWWXkl::loxxkkKWWNd,lKWMMWXdlccc:;,...'oKWWWWKo.
+                                      .0WWWWWo.,ool:;',:d0NWWWW0l.';;cNMMWWMx                                                                  ..'..:WWMWWMXc;o0WMWW0o:coxkkkkk0NWWO;;kNMMWMMWWKxoccccccc:''cONWMWNx.
+                                      cWWWWWK..ldddxxddlccokKWWMWNOl;xWMMMWW:                                                                 ......'KMMWWWWO0WMMWOccoxkkkKNK0XWWXc,oKWMMMMMWWWWWNX0kxdddddxxOXWMWWNx.
+                                      OWMWWWo.;dxxxxxxkOkkxxddONMMMW0XWWWWMN.                            .',;::cccc::;,'..                   ........kMMWWWMMMWWN0xdkkkkkkXWMWWWx,:ONMMMMWMMMW0xKNWWWWWWWWWWWWWWN0d,
+                                     'NWWWWN,.lxxxxxxOWNOkkkkkk0NWMMWWWWWWMK.                         .;:ccldxOO00OOkdlc::;'.           .......'',,',xWWWWWMMMMWOOOkkkOOk0NMMW0:;dXWMMWNNMMWMWk. .,cdkO0000Oxoc,.
+                                     cWWWWW0.'xxxxxxxKWWKOkOOO0KKKWMMWWWWWMKcc::;;,,'...............':ccoOXWNKOkOO0KXWWX0dc:c:;;::cclloooolclxOO0KXXNWWMWWWMMMMW0OOOOOOOKNWMNo,l0WMMWXKXNWWMMWO
+                                     oWWWWWO;lxxxxkkk0WMNK0O00KKKXNWWWWWWMMMWWWWWWNNXkxOKKXXXXXXXXXXK0k0WMMWNXXNNNNNWWWMMMX0XWWWWWMMMMMMMMWNWMMMMMWWWNXXNWMMWMMWNXK000KNWMWO,:kNMMWNK0KKXWWMMWO
+                                     oWWWWWO:okkkkkkkkKWWWNXXXXXXXWMWWMMW0OO00KXXNWWMMMMMMWWWWWWWWWMMMMMMMWWWNNNNNNNNXXNWMMMMMWXK0OOkkkx0WMMMW0c;,...   ;kWMMMMMWWNNNNWWWXc,dXMMMNK000KXNMWMWWx
+                                     cWWWWW0cdkkkkkkkOOKNWWWWNNNNWWMWMMWd.       .,kWMMMNl........;kWMMMWx'......      'dWMMMWd'        ,KMMWWo'        ;oWMMMMMMWWMMMWNd,l0WMMWXK000KXXWMWMWN:
+                                     'XWWWWNookOOOOOOOOOOKNWWMMWWMWWMMMWl.        ;dWMWMK:        ,lNMMMNc.            'cXMMMWo;       .;0MMWWo:.      .;oWMMMWMWMWMMWO;:kNMMMWXKKKKXXNWWWMMWx.
+                                      xWWWWWN000OOOOOO00KKXNNWWWWWWWWMMWl.       .:dWMWM0:        ;lNMMWNc.            ,:XMMMWd;       .;OMMMWx:.  .....;lNMMWdxWMMWNl,oKWMMWNNXXXXXNWWWWWWWO.
+                                      .0WMWWWWNXXKKKKXXXXXXNWWWWWWWXNWWWo,...... .;xWMMMK;.       ;lWMMMWl.            ,:KMMMWd;.......';OMMMMO:;;;::clod0WMMWoxWWWk;:OWMMMMWWNNNNWWWWWWWWNo.
+                                       .xWWWWWWWNNXXXXXNNNWWMMMWWXo.0WWWXkxdoollccl0MMMMNl;;;,,,,,;oWMMMWl,............;:XMMMMOcccllooddkNMMMMWXKXXNWWWWWMMMMWNWWKc;xXWMMWMMWMMWWMWWWWWWNx'
+                                         :0WWWWWWWWWWWWWWMMMWWWNx'  dWWWWMWWWWWWWWWMMMMMMWXXXXXKKKKNMMMMMXxdddddxxxxxkkkKWMMMMWWWWWWWWMMMMMMMMMMMMMWWWWWMMWWWWMNd,o0WMWKKNWWWWWWWWWWWXOl.
+                                           ;kXWWWWWWWWWMMMWWN0l.    cNWWMWWKXNNNWWWWWNWMMWWWWWWMMMMMMMMMMMMMWWWMMMMMMMWMMMWWWWWWWWWWWMWMMMWXxdkkxxdooc;lWMMWWWNlcONMWKc  .':ldxxxdl:'.
+                                             .,lk0XXNNXX0ko:.       :NWMMM0'';::cccc:;l0WMMWWWWWKxddddoodOKKKKKKKKKK000OOxlcccc:ckNMMMMMWNkc:::::::::,'cWMMMMMWNNMWNd.
+                                                   ....             ,NWMMWK'.,;;;;;,;;,;l0WMMMWWWXxc;;;;;;;;;;;;;;;;;;;;;;:::;:xXWMMMMMNkc;;;;;;;;;;;,'cWMMMMWWWNXx,
+                                                                    'XWWWMX'.',,,,,,,,,,,,cOWMMWWWWNOl:;;;;;;;;;;;;;;;;;;;;:lkNMMMMMMXx:,;;;;;;;;;;;;,.cWMMWWK,'..
+                                                                    .XWMWMX. .''',,,,,,,,,,,:kNWMWWWWWKxl;;;;;;;;;;;;;;;:lxKWMMMMMWXd;,,,,,,,,'.',;;;'.cWMMWWO.
+                                                                    .KWMWWN.        ....'''',,;dKWWWWWMWWX0xolc::::cldk0XWMWMMMMW0o;,,,,'...     ,;;;'.:WMMWWO
+                                                                    .0WMMWW,              ..''',,ckXWMWWWWWWWWWWNNWWWWWWWWMMWWXx:,,,,'..         ,;;,'.cWMMWWk
+                                                                     kWMMMW:                 ..'',,;lkXWWWWWWWWWWWWWWWWWMMWXkl;,,,'.             ,,,,..cWMMWWk
+                                                                     xWMMMMo                    .',,,,;c0WWWWWWXXXXXWMMMWMO;,,,,'.               ',,,..lWMMWWx
+                                                                     oWMMWMk                      .,,,,,kWWWWWx.....xWWWMMK;,,,'                 ',,,..dWMMWWd
+                                                                     :NMWWM0                      .,,,,;0MWWWWl     cWWMMMN:,,,'                 ,,,,..xMMMMWl
+                                                                     'XWWWMX.                     .,,,,;KMWWWW:     ,NWWMWWl,,,,.                ,,,,..OMMMMWc
+                                                                     .0WWMWW,                     .,,,,:XMWWWN'     .XMWWWWx,,,,.               .,,,'..KMMWWN,
+                                                                      kWWMMMl                     .,,,,cNMWWWX.     .OWWWWM0,,,,'               .,,,..,NMWWWK.
+                                                                      cNMWWM0                     .,,,,oWMWWW0.      oWMWWMN:,,,,               .,,'..dWMMWWk
+                                                                      .0WMMMW:                   .',,,,kMMWWWx       'NWWWMWd,,,,.              ';,..;XMMMWN;
+                                                                       cWWWWMN;                ..',,,,lNMWWWW:.    ...kWWWWWNo,,,,'............';;,;oNWMMWWO'.........
+                                                                 ......,OWWWWWWOl;;;;;;::::::ccccccclkNMMWWWO,.     ..;0WWWWWW0kxxxxxkkkkkkkkOOOOO0NWMWWWW0c::::::::::::;;;;;;;;;;,,,,,'''''........
+                                             .......''',,,,;;;;;;;::::::ckWMWWWWWWNNNNNNNNWWWWWWWWWWWWMMWWWk'          'dXWWWWWWWWWWWMMMMMMMMWWWWMWWWWWWXd::::::::::::::::::::::::::::::;::::;;;;;;;;;,,''..
+                                 ....'',,,;;;;;;::::::::::::::::::::::::::o0WWMWWWWWMMMMMMMMMMWWWWWWWWWWN0c.             'dKNWWWWWWWWWWWWWWWWWMMMMWWWN0dc:::::::::::::::::;;;;;;;;;:;;;;;;;;;;;;;;;;;;;;;,,..
+                           ..',;;;;;;;::;;;;;;;;:::::::::::::::::;;;;;;;;;;:lx0XWWWWWWWWWWWWWWWNNNNXX0ko,.                 .':odxxxxxxxxxxxxxxxxxddol:;;;::;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;,,''...
+                           .',;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;::cllccccc:::::;;,,'...                                     .........',,,;;;;;;;;;;;;;;;;;;;;;;;;;;;,,,,''.......
+                               .....''',,,,,,;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;,,,'''.....                                                       .....'''''''..............
+                                                ......................................
+</script>
+<script type="text/plain" id="arte-nao">
+                                                                         ....'''''':xkOOO000Ox,''''''....
+                                                               .':ldkO0oXXNNNNNNNNXWXc;'''';cNWNNNNNNNNNNXXoOkdl:'.
+                                                          .:dkoXXXc;''',;;;;;;;;;;cWNc;'..';cWWc;;;;;;;;;;;,';cXXXXoOdc'
+                                                      ,oOXXXXXc;;;,''  .........';cWNc;'..';cWWc;'..........'',;;;cXXXXNXOo;.
+                                                  'lOoXXXNNWWNc;'..            .';cWNc;'..';cWWc;'.           ..'';cNWMWNNNNX0d,
+                                               'doXcXNWMMMWXc;,''              .';0WNc;'..';0NWc;'.              '',;cXNMMMMWNXXXx,
+                                             :0XcXNWMMMMWXc;,''                .';cWNc;'..';0NWc;'.                '',;cXNMMMMMWNXNol.
+                                           cXXcXWMMMMMWXc;,''                  .';cWNc;'..';cNWc;'.                  '',;cXWMMMMMMWXXXo.
+                                         ;oXcXWMMMMMMWc;,''                    .';0WNc;'..000NWc;'.                    '',;cWMMMMMMMWXXX:
+                                       .xNcXWMMMMMMMWc;''                      .';0WNc;'..000NWc;'.                      '';cWMMMMMMMMNXNk.
+                                      .oXcWMMMMMMMMWc;''                       .';0WNc;'..';0NWc;'.                       '';cWMMMMMMMMWXXX,
+                                     'XXcWMMMMMMMMMc;''                        .';0WN0;'..';0NWc;'.                       .';cXMMMMMMMMMMNXN,
+                                    .XXXMMMMMMMMMMNc;'.                        .';0WN0;'..';0NMc;'.                        '';cWMMMMMMMMMMWXN'
+                                    0NcMMMMMMMMMMMc;''                         .';0WNc;0..';0NMc;'.                        .';cXMMMMMMMMMMMWXX.
+                                   oWcWMMMMMMMMMMWc;'.                         .';0WNc;0..';0NMc;'.                         '';cMMMMMMMMMMMMNWx
+                                  .WcNMMMMMMMMMMMWc;'.                         .';0WN0;0..';0NMc;'.                         .';cWMMMMMMMMMMMMNW'
+                                  kWcMMMMMMMMMMMMNc;'.                         .'00WN0;0..';0NMc;0.                         .';cNMMMMMMMMMMMMWNO
+                                 .WXNMMMMMMMMMMMMNc;'.........                 .'00WNc;0..';0NMc;0.                  ........';cXMMMMMMMMMMMMMNW'
+                                 dWcMMMMMMMMMMMMMWc;;;;;;;;;;,''00.....        .'00WNc;'..';0NMc;000       ........'',;;;;;;;;;cNMMMMMMMMMMMMMWWx
+                                 XNNMMMMMMMMMMMMMMWNXXXXXXXXXc;;;;;;;;,''...   .';0WN0;'..';0NMc;0000  ..'',;;;0;;;;;cXXXXXXXXXWMMMMMMMMMMMMMMMNN.
+                                'MNMMMMMMMMMMMMMMMMMMMWWNNNNNNNNNNNNNXc;;;;,''..';0WN0;'..';0NWc;0.0.'',;;;cXNNNNNNNNNNNNNWWWMMMMMMMMMMMMMMMMMMWW;
+                                dMMMMMMMMMMMMMMMWWNXc;;;;;;;;;;;;;;;cXNNNNXc;;,'';0WW0;'..';0NWc;0',;;;cXNNNXc;;;;;;;;;;;;;;;cXXNWMMMMMMMMMMMMMMWk
+                                XMMMMMMMMMMMMWNXc;;;,''...........'',;;;;cXNNXc;,;cNWc;'..';0NWc;';cXNNNXc;;;,''...........'',;;;cXNWMMMMMMMMMMMMN
+                               .WMMMMMMMMMMWXc;;,''............0...00..'',;;cXNXc;cNWc;'..';0NWc;;cNXc;;;,''...................'',;;cXNMMMMMMMMMMW'
+                               cMMMMMMMMMWXc;,''...0',;;;;;;;;;;;;;00'....'',;;;,;cNWc;'..';cNWc;',;;,''....'',;;;;;;;;;;;;;;,''..'',;;cNMMMMMMMMMo
+                               OMMMMMMMWX0;,''',;;;;;cXXNNNNNNNNNXXc;;;;;,''....';cNWc;'..';cWWc;'....'',;;;;;cXXXNNNNNNNNXXXc;;;;,'''';cXWMMMMMMMK
+                               NMMMMMMWc0,'',;0cXNNWMMMMMMMMMMMMMMMMMWWNXc;;;,''';cNWc;'..';cWWc;''',;;;cXXNWWMMMMMMMMMMMMMMMMWWNXc;;,'',;cNMMMMMMW.
+                              ,MMMMMMN0;'',;cXNMMMMMMMMMMWWWWWWWWWWWWWWMMMWNNc;;;;cXMc;'..';cWNc;;;;cXNWMMMWWWWWWWWWWWWWWMMMMMMMMMMWXc;,'';cXMMMMMM:
+                              oMMMMMXc;'';cXWMMMMMMMMWWWWWWMMMMMMMMMMMWWWWWWMMWNXccXMc;'''';cWNccXNWMMWWWWWWMMMMMMMMMMMMWWWNWMMMMMMMMMNc;'';0XMMMMMx
+                              0MMMMX0000;cWMMMMMMMMWNWMMMMMMMMMMMMMMMMMMMMMWWWWMMMWWMXc;;;;cXWWWWMMWWWWMMMMMMMMMMMMMMMMMMMMMWNNWMMMMMMMWc;,'0cXMMMMX
+                              NMMMX0;000cWMMMMMMMNNWMMMMMMMMMMMMMMMMMMMMMMMMMMMWWMMMMMMWWWWMMMMMMWWMMMMMMMMMMMMMMMMMMMMMMMMMMMWNNMMMMMMMWX000;cXMMMW.
+                             'MMMN00'00XWMMMMMMWXNMMMMMMMMMMWNNNNNNNWWMMMMMMMMMMMMMMMNXXXXXXXMMMMMMMMMMMMMMWWNNNNNNNNWMMMMMMMMMMWXWMMMMMMWX00000NMMM:
+                             lMMN00000XMMMMMMMWXWMMMMMMMMNXc;;;;;;;;;;cXNWMMMMMMMMMMMWNNccNNWMMMMMMMMMMMWXXc;;;;;;;;;;cXNMMMMMMMMWcWMMMMMMMX0;000NMMk
+                             OMW00000XMMMMMMMMXNMMMMMMMNc;;,''......'',;;cXWMMMMMMMMMXc;00;;cWMMMMMMMMWXc;;,''......'',;;cNMMMMMMMWXMMMMMMMMX0000cWMX
+                             XWc00;cXMMMMMMMMWcMMMMMMMNc;''.          .'',;cWMMMMMMMMXXX00XXXWMMMMMMMMc;,''.          .'';cXMMMMMMMXNMMMMMMMMXc00;cWW.
+                            'Wc0000XMMMMMMMMMXXMMMMMMWc;''              .';cNMMMMMMMMNNN00NNNWMMMMMMMWc;'.              '';cNMMMMMMNXMMMMMMMMMNc;00cWl
+                           'Nc0000NMMMMMMMMMMXXMMMMMMWc;'.              .';cNMMMMMMMMXXX00XXXWMMMMMMMWc;'.              .';cNMMMMMMWcMMMMMMMMMMNc;;0XW;
+                          .XX0000NMMMMMMMMMMMcXMMMMMMMc;''             .'';cWMMMMMMMMNXX00XXNMMMMMMMMMc;''.             '';cWMMMMMMWcMMMMMMMMMMMNc;;0XN'
+                         .oN0000NMMMMMMMMMMMMXXMMMMMMMNc;''..........'',;;cNMMMMMMMMNcXNNNNNXNMMMMMMMMWc;;,''..........'';cXMMMMMMMWcMMMMMMMMMMMMWc;;0NX.
+                         OW000cNMMMMMMMMMMMMMXcMMMMMMMMNc;;;;;;;;;;;;;;cXNWMMMMMWMWNcNXc;;;cXXNWWMMMMMMWNXc;;;;;;;;;;;;;0cXMMMMMMMMNcMMMMMMMMMMMMMWc;00Wo.
+                        xWc000NMMMMMMMMMMMMMMXXNNMMWWMMMMWNNNNNNNNNNWWMMMMMMMMWNXc0000;0;;;;;;;;cXXNWMMMMMMMWWNNNNNNNNNNWMMMMMMMMWNXXMMMMMMMMMMMMMMWc;0cWk
+                       lWc000NMMMMMMMMMMMMMMN0;;0cNNWWMMMMMMMMMMMMMMMMMWNNXXXXXXXc;0cXNNNNNNXc;0cXXXXXXXNNWWMMMMMMMMMMMMMMMMMWWNXc;;0WMMMMMMMMMMMMMMWc00cWo
+                      ,WX000NMMMMMMMMMMMMWMMXc;0',;;;cXXNNNNNNNNNXXXXc;cXXNNNXXc;0cXWOo:;;;ckNNc;;;cXNNNNXXXXXXXXXNNNWWWWNNNXc;;;,';0XMWWMMMMMMMMMMMMWc00XW:
+                     .XN000NMMMMMMMMMMMMMNMMc;'0 ..0',;0000;;;;;cXXNNNNXXXXc00;cXXNWo,;;;;;,,cNNc;;;00;cXXXNNNNNNXXc;;;;;;;;;,''..''0cWMNWMMMMMMMMMMMMNc00NW'
+                     OW000NMMMMMMMMMMMMMWNMW0;;,''.. .........'',;;;;;00;;cXXNNNNNMc,;;;;;;;,,kMNNNNXXXc;000;;;;;;;,''...........'',;0NMWNMMMMMMMMMMMMMNc00WX.
+                    dWc00XMMMMMMMMMMMMMMNWMWNXXc;;;,'''',;;;;;;;;;cXXXXNNNNNNNNWWWM0,,,;;;;;,'dMWWWWNNNNNNNXXXXc;;;;;00;;;,'''0;;;;cXNWMMXMMMMMMMMMMMMMMN00cW0
+                   :Wc00XMMMMMMMMMMMMMMWNMWMMMMMWNXc;;;;cXXXXNNNNNNNNNNNNNNWWMMMN0W0'''''''''.kW0NMMMWWWNNNNNNNNNNNNNNXXXXc;;;cXNWMMMMMWWNWMMMMMMMMMMMMMMN00cMx
+                  ,NX00XMMMMMMMMMMMMMMMMWXcXMMMMMMMWNNNNNNNNNNNNNNNNNNWWWWWWMMNcOcWWXXXcXXc;;0WWck0WMWWNWWWWNNNNNNNNNNNNNNNNNNWMMMMMMMNccWMMMMMMMMMMMMMMMMX00XWl
+                 .NN00XMMMMMMMMMMMMMMMMWc;;cXWMMMMMMWNNNNNNNNNNNNNNWWWNNNWWMWcO0NMMNMM0kOOkOMMWMMNOkcWMWNNNWWWWNNNNNNNNNNNNNNWMMMMMMWXc;;cWMMMMMMMMMMMMMMMMX00NW;
+                 0W00cMMMMMMMMMMMMMMMMWc;'',;cWMMMMMMWNNNNNNNNNNWWWNNXNWWWWN0OcWMWXOWM0OOOO0MM0XWMWcOONMMWNNNNNWWWNNNNNNNNNNWMMMMMMWc;,'';cWMMMMMMMMMMMMMMMMX0cNN.
+                kWc0cWMMMMMMMMMMMMMMMMc;'' '';cNMMMMMMNNNNNNNNWWWNXXNWWWWNcOONMWc;0OWM0OOOO0MM0;cXWMW0k0NMMWNNNNNWWWNNNNNNNNMMMMMMNc;'' '';cWMMMMMMMMMMMMMMMMX0cWo.
+               lWc0cWMMMMMMMMMMMMMMMMXc;'.  '';cXWMMMMWNNNNNWWWNXNNNWNNWcOOcWMMO0XckWMOOOOO0MMOcXOcMMWXOOcWMWWNNNNNWMWNNNNNWMMMMWXc;''  .';cXMMMMMMMMMMMMMMMMMc0cWk
+              ;WX00WMMMMMMMMMMMMMMWMNc;''    '',;cWMMMWNNNWWWNXXXNWNNWXOOOXMNWWOk;;OWMOOOOO0MMO;;OcMMNMN0kOXMWWWNNNNNWMWNNNWMMMWc;,''    '';cXMWMMMMMMMMMMMMMMWc0cWo
+             .NN00NMMMMMMMMMMMMMMMWMc;''..     '';cNMMMNNWWNXXXNWNNWN0OOcWMW0WMOkOOOMMOOOOO0MMOO0kcMW0WMWXOO0NWNWWNNNNNWMWNMMMNc;''     ..'';cWWWMMMMMMMMMMMMMMW00XW;
+             KN0cNMMMMMMMMMMMMMMMMMMNc;;;,''... '';cXWMWMNXXXNWWNNWcOO0NMWNX0WWOOOOOMMOOOOO0MMOOOOcMW0XcWMW0OOcWWNWWNNNNWMMMWXc;'' ...'',;;;cNMMWMMMMMMMMMMMMMMMWc0XN.
+            dMNWMMMMMMMMMMMMMMMMMMMMMMWNXc;;;;,'''',;cNMWXXXNWXNWcOOOXMMWc;0OWWOOOOOMWOOOOO0MMOOOO0MWOO;cNMMXOO0XWWNWWNNNWMNc;,'''',;;;;cXNWMMMMMMMMMMMMMMMMMMMMMMWNWK
+           .WMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWNNXc;;;;;;;cXWWNWNXWXOOO0NMMMXkXXOWWOOOOOMWOOOOO0MMOOOO0MW0XckXMMMWcOO0NWNWWNWWXc;;;;;;;cXNNWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMW;
+            cNMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWWNNXXc;;cNMWWMX0OOXMWXXMXkOOOWMOOOOOMWOOOOO0MMOOOOcMWOOOONMNcWMN0O0NWWWMWXc;cXXNNWWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMNo
+             .:kXWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWNNWNl,,:kNWWX0OXWcOOOONW0OOOOWNOOOOOONWOOOO0WNOOOOXWX00XWWN0l,'cNWNWWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWXx:.
+                 .ckXWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMo ....OWc;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;cWX.    ;MMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWXxc.
+                     .;oOXWMMMMMMMMMMMMMMMMMMMMMMMNNWMMMMMX:...;cMMWNWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWMMX'  .;0MMMMMMWWMMMMMMMMMMMMMMMMMMMMMMMWXOo;.
+                          ..;cdk0XNWWMMMMMMMMMMMWNNWMMMMMMMMWWWMMMMWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWWMMMMNXWMMMMMMMMMWNNWMMMMMMMMMMMWWXoOxl:'.
+                                   ...',;:oXWNXccXXNWMMMMMMMMMMMMMMMMMMWWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWNc;cXNWNd:;,'...
+                                        .lXXc000cXWWMMMMMMMMMMMMMMMMMMMMWWWWMMMMMMMMMMMMMMMMMMMMMMMMMMWWWMMMMMMMMMMMMMMMMMMMMMMWXc;;0cXXd.
+                                       lXX000cNWMMMMMMMMWMWXc00OONMMMMMMMMMWWMWWMMMMMMMMMMMMMMMMMMMWMWWMMMMMMMMMX00000cMMNWMMMMMMMWXc;00XNl
+                                     'oNc0cXNWMMMMWWNXc;cXW0oooddxWMMMMMMMMMMMMMMWOkkkkkkkkkkkxxXWMMMMMMMMMMMMMNxxxddxNNc;;cXNWMMMMMMNXc0cN0.
+                                    :NXc;cXWWMMWNXc;;;,',;cNcdodddkWMMMMMMMMMMMMMM0.          .kMMMMMMMMMMMMMMWkxxddkWXc;'',;;;cNWMMMMMWc00cN;
+                                   oNc;cXNMMMNc;;;,''...'';cNXdooddcMMMMWWWWWWWWWWMXc;,'..   ,XMMMMMMMWWWWWWWMXOkxd0Wc;,''...'',;cXWMMMMWXc0cN;
+                                  kNccXWMMMMXc;'',;;;;;;;;;;cWN0cXNXXc;;;;;;;;;;cNWXccXXXc;OkNWWWWNXXc;;;;;;;;cXNNNMXc;;;;;;;,''',;cNMMMMMWXccN;
+                                 ONcXWMMMMMWc;'';cXXNNNNNNNNNWXc;cXXXXXXXXXc;;;cXWc;,0;;;,'',;;;cXXXXNNNNNNNNNXXXXcNMNNWWNNNXc;'.'';cXMMMMMMWccN;
+                                kNcNMMMMMMMXc;''',;;;;;;;;cXMWNWMMMMMMMMMMMMMWWNWc;''.....  ..'',;cXc;;;cXWc;;cXXXNNNc;;;;;;;,''  '';cNMMMMMMMNXN'
+                               OMNWMMMMMWWWc;''  ..'',;cXNNNXcWMMMMMMMMMMMMMMMMMXc;'.           '';cNNXccNWc;',;;;;;;,''......     '';cMMMMMMMMWWN'
+                             .0MMMMMMMMMNMNc;'.   .';cXXXc;;;;cXNNWWMMMMMMMMMMMWc;''..           '',;cXccWc;''........             .';cWMMMMMMMMMMN'
+                            .oMMMMMMMMMMNMXc;'.    '',;;;,'''',;;;;;cXXNWWMMMMMNXc;;;,''...        '',;cWXc;'.                     .';cNMMMMMMMMMMMN,
+                           'XMMMMMMMMMMMNMXc;'.      .....    ....'',;;;;cXNWMMMMWNXXc;;;;,''..   '',;cWXc;''                      .';cNMMMMMMMMMMMMN,
+                          ,NMMMMMMMMMMMMNWXc;'.                     ...'',;;;cXNWWNNNNNNXXc;;;,''',;cXWXc;''                       .';cNMMMMMMMMMMMMWN,
+                         ;WMMMMMMMMMMMMMWWNc;''                    .....'',;;;;cXNMMWNXXXNNNNXc;0;cXNNc;,''                        .';cWMMMMMMMMMMMMMWN'
+                        ;WMMMMMMMMMMMMMMMNWXc;,''................'',;;;;;;cXNNWMMWWNNNNMWNXXXNWWNWWXc;;,''...                    ..'';cWMMMMMMMMMMMMMMNX.
+                       :WMMMMMMMMMMMMMMMMMNWNXc;;;;;;;;;;;;;;;;;;;;cXXNNWWMMWNNXc;cXNNNNNNNWWWWNcXNWNNXc;;;;,''................'',;;;cNMMMMMMMMMMMMMMMWXo.
+                      :WMMMMMMMMMMMMMMMMMMMNXNWNNXXXXXXXXXXXXXNNNWWMMMMWNNXc;cXNWWMMWWNWWWWWWNWWNNXccXNWWNXXc;;;;;;;;;;;;;;;;;;;;cXNcXMMMMMMMMMMMMMMMMMWNo.
+                     :WMMMMMMMMMMMMMMMMMMMMMWXccXXNWWMMMMMMMMMMMMWWNXXc;cXNNXNM0:::::ccccdWWxxxxk0NWWXXccXNNWWWNNNXXXXXXXXXXNNNNNNWWWWMMMMMMMMMMMMMMMMMMNNO
+                    :WMMMMMMMMMMMMMMMMMMMMMMMMMWXXc;;cXXXNXNXXXXXXXXNNNWMNWMlOMNc;'...0';cWWxdddxx0WX'WMWWNXXccXXXNNNNNNNNXXXXXNNWMMMMMMMMMMMMMMMMMMMMMMMXNk
+                   :WMMMMMMMMMMMMMMMMMMMMMMMMMMWMNNNNNNXNNNNNNNWWNNXXccXMXWMlkMk.........;WWxxxxxxcMo kWXMNXNNNNNNNNNNNNNNNNNNNXXMMMMMMMMMMMMMMMMMMMMMMMMWXNo
+                  ,WMMMMMMMMMMMMMMMMMMMMMMMMMMWWMXc;;cXXXXXXc;cWXc;;;;cXMNWWcoMWNNNNNNNNNNWMWWWWWWWWo.XWXMNc;;;;cWWc;;;;;;;;;;;;cMMMMMMMMMMMMMMMMMMMMMMMMMWcN:
+                 .NWMMMMMMMMMMMMMMMMMMMMMMMMMMNWMc;'',;;;;;;,;cWXc;'';cXMNWWxlMWOONNOOWXOOXWOO0W0OcWOkXWXMNc;'';cNNc;'........';cWMMMMMMMMMMMMMMMMMMMMMMMMMNXN,
+                .XNMMMMMMMMMMMMMMMMMMMMMMMMMMMXNWc;'........';cNXc;'';cXMNWMxlWX  0k  ;d  d;  .W. :Mc.kWXMNc;'';cXNc;'.      .';0NMWWMMMMMMMMMMMMMMMMMMMMMMMNXX.
+               .oXWMMMMMMMMMMMMMMMMMMMMMMMMMMWXNWc;'........';0NXc;'';cXMNMMxcWc  0k  ;d  d;  .W' ;M; dMXMNc;'';cXNc;'........';cNMNWMMMMMMMMMMMMMMMMMMMMMMMMXXo.
+               OXNMMMMMMMMMMMMMMMMMMMMMMMMMMMWXNWc;;;;;;;;,'';cNNc;'';cXMNMWkxWX;,;0,,XO,,kN;,cWl;oMd;kMXMNc;'';cXNc;'',;;;;;;;;cNMNWMMMMMMMMMMMMMMMMMMMMMMMMMXNO
+              xNXMMMMMMMMMMMMMMMMMMMMMMMMMMMMNNWWWNNNXXXXXc;;;cXWc;;;;0NMXWMNNWWWWWWWWWWWWWWWWWWWWWWWWWWXMNc;;;;cXNc;;;cXXXNNNWWWWNNXMMMMMMMMMMMMMMMMMMMMMMMMMWcNd
+             oNcWMMMMMMMMMMMMMMMMMMMMMMMMMMMWc;;;cXXXNNNWWNNWWWWWNNNNNNWMWWWWWMMWWWWWWWWWWWWWWWWNNWMWWWNWMWNNWWWWWWWWWNNWWXNNXXc;;;;cWMMMMMMMMMMMMMMMMMMMMMMMMMNcNc
+            cWcNMMMMMMMMMMMMMMMMMMMMMMMMMMMMNc;'';cNWMWWWWNW0NXNXXXcNNNNWMNNNNWMO:,'..........;xWWWMMMMWWMXN00NcOcNWcOcNNWXMMMMWc;';0NMMMMMMMMMMMMMMMMMMMMMMMMMMNcW;
+           'NcXMMMMMMMMMMMMMMMMMMMMMMMMMMMMMXc;';cNMMMMWWNNW.cWWllNXNdWxWMNNNNMMk';;..          ,NMMMMMWWMXN:;Xx:xMWd:dNNWNMMMMMXc;;cXMMMMMMMMMMMMMMMMMMMMMMMMMMWcXN.
+          .XXcWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMc;,';cWMMMMWWWNN.0MMdlMMMNWdMMNNNNMMk.:'..           xMMMMMWNMXX:;Xk:xWWd:xNNWNMMMMMNc;;;cMMMMMMMMMMMMMMMMMMMMMMMMMMMWcXK
+          ONcXMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMXXc;;cWMMMMWWWXNkNcNccWWWOWOWMNNNNMMx ,...          ;cXMMMMWNMXNOONc0cXNXcXNNMNMMMMMNcXXXNMMMMMMMMMMMMMMMMMMMMMMMMMMMMXcNx
+         lNccWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWNWWWWWMMMWMNWMWWWWkNMMOOWNNNWMNNNNWM0:::ll::ccccccocWXWMMMMWNMWNNNNNWWWWWWWWWWNWWWWWMWNNXXNMMMMMMMMMMMMMMMMMMMMMMMMMMMWccNc
+        'NccXMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMNc;;;cWNXNNNWWWWWMWWWWWWWWWWWMMWNNNNWWWWWWWWWWWWWWWWWWWWWWMWWNMWWWWWWWWWWWWWWNNNXXXcXWc0;;cXMMMMMMMMMMMMMMMMMMMMMMMMMMMMNccN'
+        KXccWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMc;'';cMc;;;;;;;;cXXXXXXNNNNNNNNNWWWWWWWWWWWWWWWWWWWWWWWWWNNNNNNNNXXXXXc;;;;;;;;;;;;;cMXc;';cWMMMMMMMMMMMMMMMMMMMMMMMMMMMWccXX.
+       xNc;cMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWc;';cXWc;'....'',;;;;;;;;;;;;;;;;;;;;;;;cXMc;;;;0WWc;;;;;;;;;;;;;;;;;;,''.........';cWNc;';cNMMMMMMMMMMMMMMMMMMMMMMMMMMMMNccNk
+      ,Wc;cNMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMXc;';cNN0;'.     ......................';cNWc;'';0WWc;'.................          .';cNWc;'';cMMMMMMMMMMMMMMMMMMMMMMMMMMMMMXccWc
+      KNc;cWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMMc;'';cWXc;'.             '',;;,''..   .';0NW0;'';0WWc;'.   ..'',;;,''              '';cMc;'';cWMMMMMMMMMMMMMMMMMMMMMMMMMMMMWc;cN'
+     lWc;;cWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMNc;'';cMc;''             .';cXXc;;;,''..';cNW0;'';0WNc;'..'',;;;cXXc;'.             .';cWXc;';cXMMMMMMMMMMMMMMMMMMMMMMMMMMMMMXccNK
+    .NXc;;cWMMMMMMMMMMMMMMMMMMMMMMMMMMMMMXc;';cXWc;'.              '';cXXNNXc;;;;;;cNWc;'';0WNc;,;;;;cXNNXXc;''              .';cNWc;'';cWMMMMMMMMMMMMMMMMMMMMMMMMMMMMWc;cWd
+    xNc;';cWMMMMMMMMMMMMMMMMMMMMMMMMMMMMWc;'';cWNc;'.               '',;;;cXNNNNXXccXWc;,,;cWNc;cXNNNNXc;;;,''               .';cXWc;'';cNMMMMMMMMMMMMMMMMMMMMMMMMMMMMMXc;cW,
+   .Wc;'';cNMMMMMMMMMMMMMMMMMMMMMMMMMMMMXc;'';cMXc;'.                 ..'',;;;;cXMMMMWXXccXXWMMMMNXc;;;,''..                  '';cMXc;'';cMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWc;cXX.
+   xNc;'';cNMMMMMMMMMMMMMMMMMMMMMMMMMMMWc;'';cXWc;''                      ..'';cWMMMMMMMMMMMMMMMMWc;''..                      .';cNNc;'';cNMMMMMMMMMMMMMMMMMMMMMMMMMMMMMXc;cNx
+  .WXc;'';cXMMMMMMMMMMMMMMMMMMMMMMMMMMMXc;'';0WNc;'.......                 .';cXMMMMMMMMMMMMMMMMMMNc;'.                 .......';cXWc;'';cXMMMMMMMMMMMMMMMMMMMMMMMMMMMMMWc;;cW,
+  dWc;''';cXMMMMMMMMMMMMMMMMMMMMMMMMMMWc;'',;cMXc;;;;;;;;,''...            '';cWMMMMMMMMMMMMMMMMMMMc;''            ...'',;0;000;;;cWXc;'';cNMMMMMMMMMMMMMMMMMMMMMMMMMMMMMc;;cNX
+ .NXc;'.'';cMMMMMMMMMMMMMMMMMMMMMMMMMMXc;;;cXNWNNNNNNNNXXc;;;;,''..       .';cXMMMMMMMMMMMMMMMMMMMMNc;'.      ...'',;00;cXXNNNNNNNNWNXc;;;;cMMMMMMMMMMMMMMMMMMMMMMMMMMMMMNc;;cWl
+ :Wc;'' .';cWMMMMMMMMMMMMMMMMMMMMMMMMWccXNNNXXXNNXXXc;;cXNNNNXc;;;,''.....'';cWMMMMMMMMMMMMMMMMMMMMMc;''....'',;;;;cXNNNNXXc;cXXXNXXXXNNNXccNMMMMMMMMMMMMMMMMMMMMMMMMMMMMWc;;cXN.
+ ONc;'. .';cNMMMMMMMMMMMMMMMMMMMMMMMMNNWXc;;;cXc;cXXXNNNXc;;cXNNNXc;;;;;;;;;cXMMMMMMMMMMMMMMMMMMMMMMNc;,,;;;;0cXXNNNXc;;cXNNNXXc;;;cXc;;cXNNXMMMMMMMMMMMMMMMMMMMMMMMMMMMMMc;';cWd
+.Wc;,''..'';cWMMMMMMMMMMMMMMMMMMMMMMMMXc;,''',;,',;;;;;cXNNNXc;;cXXNNNXXXXXXXWMMMMMMMMMMMMMMMMMMMMMMMXXccXXXNNNXXc;;cXNNNXc;;;;,''',;,'',;cXWMMMMWWWWWMMMMMMMMMMMMMMMMMMMMXc;;cXN.
+ dXXc;;;;,'';cMMMMMMMMMMWX0kdolc::cXMXc;''...........'',;;;cNNNXc;;;;;cXXXXNMMWMMMMMMMMMMMMMMMMMMMWNNMWNXXXc;;;;;cXNNXc;;;,''...........'',;cWNl::::::cloxk0NWMMMMMMMMMMMMNc;cXXd
+  .;xoXXXc;;cXMMMWN0xl;.           XWXc;;;;;;;;;;;;;;;;;;;;;;cXNNXc;cXXXNNNNW0..,:lodxxkkkxxdol:;.. cMNNNNXXXc;;cNNc;;;;;;;;;;;;;;;;;;;;;;;cXNW              ..;ok0XWMMMMMWX0x:.
+      .';cllllc;'.                 NNXXNNNNNNNNNNXXXXXXNNNNNNNNNNNNNNXXXc;cXW:                      .oXc;;;cXXXNNNNNNNNNNXXXXXXXXXXNNNNNNNNNXNW.                    ..',,,..
+                                   ,dOoXXXoooXXXXXXXXXXXXXXXXXXXXXNNNNX0Oxo:.                         ;lxk0oXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX0x:
+                                       ..,:cloddxxkkkkkxxdddoolc:;,...                                       ..',:clooddddxxkkkxxxddool:;'.
+</script>
+
+<script>
+const W = 56, H = 28;
+
+// ---------- utilitários de desenho ----------
+function grade() { return Array.from({ length: H }, () => Array(W).fill(' ')); }
+function linhasDe(t) { return Array.isArray(t) ? t : t.replace(/^\n/, '').split('\n'); }
+// espaços são transparentes; com cheio=true o interior (entre o primeiro e o último caractere da linha) fica opaco
+function blit(g, txt, x, y, { cheio = false, desde = 0 } = {}) {
+  linhasDe(txt).forEach((l, j) => {
+    let ini = -1, fim = -1;
+    for (let i = 0; i < l.length; i++) if (l[i] !== ' ') { if (ini < 0) ini = i; fim = i; }
+    for (let i = 0; i < l.length; i++) {
+      const gx = x + i, gy = y + j;
+      if (gx < 0 || gx >= W || gy < 0 || gy >= H) continue;
+      const interior = cheio && j >= desde && i > ini && i < fim;
+      if (l[i] === ' ' && !interior) continue;
+      g[gy][gx] = l[i];
+    }
+  });
+}
+const texto = g => g.map(l => l.join('')).join('\n');
+const TROCA = { '/': '\\', '\\': '/', '(': ')', ')': '(', '[': ']', ']': '[', '<': '>', '>': '<' };
+const espelhaLinha = l => l.split('').reverse().map(c => TROCA[c] || c).join('');
+const simetrico = (meia, larg) => meia.map(l => { l = l.padEnd(larg).slice(0, larg); return l + espelhaLinha(l); });
+
+// ---------- Stormtrooper (chibi) ----------
+// cabeça: 24 colunas x 13 linhas
+const LENTE = {
+  neutro:  [" .######\\  ", "  '####'   "],
+  amor:    [" .#<3###\\  ", "  '####'   "],
+  triste:  ["  .####_   ", " /#####'   "],
+};
+const cabecaT = (humor = 'neutro') => {
+  const [l1, l2] = LENTE[humor];
+  return simetrico([
+    "     _.--''''",
+    "   .'        ",
+    "  /          ",
+    " |  _________",
+    "(|" + l1,
+    "(|" + l2,
+    "(|     '--.  ",
+    " |     .-'  |",
+    "  \\    | |=|=",
+    "   \\   | |=|=",
+    "    '. |  \\_/",
+    "      '-.____",
+    "          '--",
+  ], 12);
+};
+
+const ombrosT = simetrico([
+  "   _.-'''''-._",
+  "  /   ____    ",
+], 14);
+
+const peitoT = simetrico([
+  " |  _______",
+  " | /  |  | ",
+  " | |  |==| ",
+  " | \\__|__|_",
+  " |_________",
+], 10);
+
+const pernasT = simetrico([
+  "    \\        ",
+  "     |   |   ",
+  "     |   |   ",
+  "     |   |   ",
+  "     |   |   ",
+  "     |   |   ",
+  "    _|   |   ",
+  "   |_____|   ",
+], 14);
+
+const placa = (t = "vamos sair?") => {
+  const larg = 22, meio = " ".repeat(Math.floor((larg - t.length) / 2)) + t;
+  return [
+    ".-" + "-".repeat(larg) + "-.",
+    "| " + " ".repeat(larg) + " |",
+    "| " + meio.padEnd(larg) + " |",
+    "| " + " ".repeat(larg) + " |",
+    "'-" + "-".repeat(larg) + "-'",
+  ];
+};
+const placaChao = [
+  " _____________ ",
+  "/ vamos sair? /",
+  "'-------------'",
+];
+
+// ---------- Darth Vader (chibi): cabeça 20x11, corpo 20x15 ----------
+const cabecaV = simetrico([
+  "    _.-'''",
+  "  .'      ",
+  " /        ",
+  "|  \\_____ ",
+  "| .#####\\ ",
+  "|  '###'  ",
+  "|        /",
+  " \\  .-'|  ",
+  "  \\ | |=|=",
+  "   '-.\\___",
+  "      '---",
+], 10);
+
+const corpoV = simetrico([
+  "  _.---'''-",
+  " /  |  ___ ",
+  "/   | |[]o|",
+  "|   | |==o|",
+  "|   |_|____",
+  "|   /  ____",
+  "|  /  |    ",
+  " \\/   |    ",
+  "  \\   |    ",
+  "   \\  |    ",
+  "    \\ |    ",
+  "     \\|    ",
+  "      |    ",
+  "     _|    ",
+  "    |_|    ",
+], 10);
+
+// ---------- coração gerado por equação, em qualquer tamanho ----------
+function desenhaCoracao(g, cx, cy, wd, ht, { fill = null } = {}) {
+  const dentro = (c, r) => {
+    const u = (c - cx) / (wd / 2);
+    const v = 0.25 + (cy - r) / (ht / 2) * 1.25;
+    if (Math.abs(u) > 1) return false;
+    return Math.abs(v - Math.pow(Math.abs(u), 2 / 3)) <= Math.sqrt(1 - u * u);
+  };
+  const c0 = Math.floor(cx - wd / 2) - 1, c1 = Math.ceil(cx + wd / 2) + 1;
+  const r0 = Math.floor(cy - ht / 2) - 1, r1 = Math.ceil(cy + ht / 2) + 1;
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    if (r < 0 || r >= H || c < 0 || c >= W || !dentro(c, r)) continue;
+    const borda = !dentro(c - 1, r) || !dentro(c + 1, r) || !dentro(c, r - 1) || !dentro(c, r + 1);
+    g[r][c] = borda ? '#' : (fill || ' ');
+  }
+}
+const centro = (g, t, y) => {
+  t = ' ' + t + ' ';
+  const x0 = Math.floor((W - t.length) / 2);
+  for (let i = 0; i < t.length; i++) if (y >= 0 && y < H) g[y][x0 + i] = t[i];
+};
+
+// ---------- poses do Stormtrooper ----------
+function braçosT(g, tipo, dx = 0) {
+  if (tipo === 'placa') {
+    blit(g, ["||", "||"], 12 + dx, 15);
+    blit(g, ["||", "||"], 42 + dx, 15);
+    blit(g, ["(##)"], 11 + dx, 17, { cheio: true });
+    blit(g, ["(##)"], 41 + dx, 17, { cheio: true });
+  } else if (tipo === 'blaster') {
+    blit(g, ["||", "||", "||", "(##)"], 12 + dx, 15);          // braço esquerdo caído
+    blit(g, ["||"], 42 + dx, 15);                              // braço direito levantado
+    blit(g, ["(##)=[__]=>"], 42 + dx, 16);
+    blit(g, ["      ___"], 42 + dx, 15);
+  } else {
+    blit(g, ["||", "||", "||", "(##)"], 12 + dx, 15);
+    blit(g, ["||", "||", "||", "(##)"], 42 + dx, 15);
+  }
+}
+
+function trooper(humor, { tipoBraco = 'placa', comPlaca = true, dx = 0, placaY = 15 } = {}) {
+  const g = grade();
+  blit(g, pernasT, 14 + dx, 20);
+  blit(g, peitoT, 18 + dx, 15);
+  blit(g, ombrosT, 14 + dx, 13);
+  braçosT(g, comPlaca ? 'placa' : tipoBraco, dx);
+  blit(g, cabecaT(humor), 16 + dx, 0, { cheio: true, desde: 3 });
+  if (comPlaca) blit(g, placa(), 15 + dx, placaY, { cheio: true });
+  return g;
+}
+
+function lagrimas(g, dx, passo) {
+  const xs = [21 + dx, 34 + dx];
+  xs.forEach(x => {
+    if (passo === 1) g[6][x] = "'";
+    if (passo === 2) { g[6][x] = ','; g[7][x] = "'"; }
+    if (passo === 3) { g[7][x] = ','; g[8][x] = '.'; }
+  });
+}
+
+function vader(g, x, { braco = 0 } = {}) {
+  blit(g, corpoV, x, 13);
+  blit(g, cabecaV, x, 2, { cheio: true, desde: 1 });
+  if (braco) blit(g, ["(##)====="], x - 8, 13);        // dá tapinha no ombro do trooper
+}
+
+// ---------- sequências ----------
+function seqNao() {
+  const f = [];
+  const add = (g, cor) => f.push({ t: texto(g), cor });
+
+  // fica triste com a placa na mão
+  [0, 1].forEach(() => add(trooper('triste'), 'triste'));
+  // solta a placa
+  [18, 22].forEach(y => {
+    const g = trooper('triste', { comPlaca: false, tipoBraco: 'pendurado' });
+    blit(g, placa(), 15, y, { cheio: true });
+    add(g, 'triste');
+  });
+  // começa a chorar e vai para a esquerda
+  [0, 1, 2, 3].forEach(i => {
+    const dx = -[0, 4, 8, 11][i];
+    const g = trooper('triste', { comPlaca: false, tipoBraco: 'pendurado', dx: dx + (i % 2 ? 1 : 0) });
+    blit(g, placaChao, 41, 25);
+    lagrimas(g, dx + (i % 2 ? 1 : 0), 1 + (i % 3));
+    add(g, 'triste');
+  });
+  // Vader entra pela direita
+  for (let x = 56; x >= 36; x -= 4) {
+    const g = trooper('triste', { comPlaca: false, tipoBraco: 'pendurado', dx: -11 });
+    lagrimas(g, -11, 1 + (x % 3));
+    vader(g, x);
+    add(g, 'bravo');
+  }
+  // fica ali, respirando, enquanto o trooper chora
+  const inicioLoop = f.length;
+  for (let k = 0; k < 8; k++) {
+    const dx = -11 + (k % 2 ? 1 : 0);
+    const g = trooper('triste', { comPlaca: false, tipoBraco: 'pendurado', dx });
+    lagrimas(g, dx, 1 + (k % 3));
+    vader(g, 36, { braco: k >= 4 && k % 2 === 0 });
+    blit(g, k % 2 ? "hhhhhh" : "kshhhh", 37, 0);
+    add(g, 'bravo');
+  }
+  return { frames: f, loopDesde: inicioLoop };
+}
+
+function seqSim() {
+  const f = [];
+  const add = (g, cor) => f.push({ t: texto(g), cor });
+
+  [0, 1].forEach(() => add(trooper('neutro'), 'neutro'));
+  // solta a placa
+  [18, 22].forEach(y => {
+    const g = trooper('amor', { comPlaca: false, tipoBraco: 'pendurado' });
+    blit(g, placa(), 15, y, { cheio: true });
+    add(g, 'neutro');
+  });
+  // saca o blaster e mira
+  [0, 1].forEach(() => {
+    const g = trooper('amor', { comPlaca: false, tipoBraco: 'blaster' });
+    blit(g, placaChao, 1, 25);
+    add(g, 'neutro');
+  });
+  // pew! o coração sai e vem crescendo na direção da tela
+  const tamanhos = [[4, 2], [8, 4], [13, 6], [20, 9], [30, 14], [42, 20], [52, 26]];
+  tamanhos.forEach(([wd, ht], i) => {
+    const t = (i + 1) / tamanhos.length;
+    const cx = 54 + (28 - 54) * Math.pow(t, 0.8), cy = 16 + (13.5 - 16) * t;
+    const g = trooper('amor', { comPlaca: false, tipoBraco: 'blaster' });
+    blit(g, placaChao, 1, 25);
+    if (i === 0) blit(g, "*", 53, 16);
+    desenhaCoracao(g, cx, cy, wd, ht, { fill: ht <= 4 ? '@' : null });
+    if (wd >= 20) centro(g, "só marcar o date", Math.round(cy));
+    add(g, 'amor1');
+  });
+  // fica pulsando na tela
+  const inicioLoop = f.length;
+  for (let k = 0; k < 6; k++) {
+    const g = grade();
+    const grande = k % 2 === 0;
+    desenhaCoracao(g, 28, 13.5, grande ? 52 : 48, grande ? 26 : 24);
+    centro(g, grande ? "S Ó   M A R C A R   O   D A T E" : "só marcar o date", 13);
+    if (!grande) { blit(g, "<3", 2, 1); blit(g, "<3", 52, 26); blit(g, "<3", 52, 1); blit(g, "<3", 2, 26); }
+    add(g, k % 2 ? 'amor2' : 'amor1');
+  }
+  return { frames: f, loopDesde: inicioLoop };
+}
+
+const ARTE_INICIAL = texto(trooper('neutro'));
+
+
+// ---------- Animação dos olhos: fecham sorrindo (formato de arco ^ ^) ----------
+// Coordenadas (linha, coluna) valem para a arte do Stormtrooper já recortada.
+// Se você trocar a arte, ajuste estes números ou apague este bloco (a arte fica parada).
+const OLHOS = {
+  linhaMin: 43,                 // não mexe nas linhas de cima (testeira do capacete)
+  centroLinha: 50, centroCol: 62, // centro do olho esquerdo
+  raioCol: 24.5, raioLinha: 9.5,  // meia-largura e meia-altura do oval
+  deslocamentos: [0, 95],         // coluna do olho esquerdo e do direito (distância entre eles)
+  // extensão do oval do olho esquerdo, por linha: [coluna inicial, coluna final]
+  extensao: {
+    43: [39, 86], 44: [38, 86], 45: [38, 86], 46: [38, 86], 47: [38, 86], 48: [38, 86],
+    49: [38, 86], 50: [38, 86], 51: [39, 85], 52: [40, 84], 53: [40, 83], 54: [42, 82],
+    55: [43, 80], 56: [45, 78], 57: [48, 76], 58: [51, 73], 59: [56, 67],
+  },
+};
+
+// s = 0 (olho aberto) ... 1 (olho fechado, sorrindo)
+function quadroOlhos(base, s) {
+  const o = OLHOS;
+  const g = base.map(l => l.split(''));
+  const folga = 2 * o.raioLinha * 1.1;
+  const d = folga - s * (folga - 3.4);        // o "bochecha" sobe e corta o oval por baixo
+  const t = s * 5.5;                           // o arco desce um pouco, para ficar na altura do olho
+  const rc = o.raioCol * (1 - 0.12 * s);
+  o.deslocamentos.forEach(dx => {
+    for (const r in o.extensao) {
+      const [a, b] = o.extensao[r];
+      for (let c = a - 1; c <= b + 1; c++) if (g[r] && c + dx < g[r].length) g[r][c + dx] = ' ';
+    }
+    const dentro = (c, r, cy) => {
+      const u = (c - dx - o.centroCol) / rc, v = (r - cy) / o.raioLinha;
+      return u * u + v * v <= 1;
+    };
+    const arco = (c, r) => r >= o.linhaMin
+      && dentro(c, r, o.centroLinha + t) && !dentro(c, r, o.centroLinha + t + d);
+    for (let r = o.linhaMin; r < o.linhaMin + 24 && r < g.length; r++) {
+      for (let c = o.centroCol + dx - 28; c <= o.centroCol + dx + 28; c++) {
+        if (c < 0 || c >= g[r].length || !arco(c, r)) continue;
+        const borda = !arco(c - 1, r) || !arco(c + 1, r) || !arco(c, r - 1) || !arco(c, r + 1);
+        g[r][c] = borda ? 'W' : 'M';
+      }
+    }
+  });
+  return g.map(l => l.join('')).join('\n');
+}
+
+
+// ---------- Camadas coloridas por cima da arte ----------
+// A arte é texto de uma cor só. Para pintar partes dela (sabre verde, flor amarela, coração vermelho)
+// separamos essas células da arte e as desenhamos numa camada de cor própria, no mesmo lugar.
+// Coordenadas (linha, coluna) valem para as artes já recortadas deste arquivo.
+// Se você trocar uma arte, ajuste os números do grupo dela ou apague o grupo (a arte fica de uma cor só).
+// Cada grupo: cor (veja as cores em CSS: sabre, girassol, miolo, coracao) e, por linha, os trechos
+// [coluna_inicial, coluna_final] que pertencem a ele.
+const GRUPOS_YODA = [
+  { cor: 'sabre', trechos: {
+      8: [[5,12]],
+      9: [[3,14]],
+      10: [[1,7],[10,10],[12,16]],
+      11: [[0,5],[8,9],[14,18]],
+      12: [[0,7],[16,20]],
+      13: [[0,4],[18,22]],
+      14: [[2,5],[20,24]],
+      15: [[3,7],[22,26]],
+      16: [[5,9],[24,28]],
+      17: [[7,11],[26,30]],
+      18: [[9,13],[28,32]],
+      19: [[11,15],[29,33]],
+      20: [[13,17],[31,35]],
+      21: [[15,18],[33,37]],
+      22: [[17,20],[35,39]],
+      23: [[18,22],[37,41]],
+      24: [[20,24],[39,43]],
+      25: [[22,26],[41,45]],
+      26: [[24,28],[43,47]],
+      27: [[26,30],[44,48]],
+      28: [[28,32],[46,50]],
+      29: [[30,34],[48,52]],
+      30: [[32,35],[50,54]],
+      31: [[34,37],[52,56]],
+      32: [[35,39],[54,58]],
+      33: [[37,41],[56,60]],
+      34: [[39,43],[58,62]],
+      35: [[41,45],[60,64]],
+      36: [[43,47],[61,65]],
+      37: [[45,49],[63,67]],
+      38: [[47,51],[65,69]],
+      39: [[49,52],[67,71]],
+      40: [[51,54],[69,73]],
+      41: [[52,56],[71,73],[75,75]],
+      42: [[54,58],[73,74]],
+      43: [[56,60],[75,75]],
+      44: [[58,62]],
+      45: [[58,63]],
+      46: [[59,62],[64,65]],
+      47: [[60,63],[66,67]],
+      48: [[61,64]],
+      49: [[62,66]]
+    } },
+];
+
+const GRUPOS_STORM = [
+  { cor: 'girassol', trechos: {
+      77: [[199,210]],
+      78: [[194,215]],
+      79: [[190,219]],
+      80: [[188,221]],
+      81: [[186,223]],
+      82: [[185,224]],
+      83: [[184,202],[207,225]],
+      84: [[183,197],[211,226]],
+      85: [[182,196],[213,227]],
+      86: [[182,195],[214,227]],
+      87: [[182,195],[214,227]],
+      88: [[182,195],[214,227]],
+      89: [[182,195],[214,227]],
+      90: [[182,196],[213,226]],
+      91: [[183,198],[211,224]],
+      92: [[184,224]],
+      93: [[185,224]],
+      94: [[187,222]],
+      95: [[189,220]],
+      96: [[191,218]],
+      97: [[194,211]],
+      98: [[201,208]]
+    } },
+  { cor: 'miolo', trechos: {
+      83: [[203,206]],
+      84: [[201,210]],
+      85: [[197,198],[200,212]],
+      86: [[196,213]],
+      87: [[196,213]],
+      88: [[196,213]],
+      89: [[196,213]],
+      90: [[197,212]],
+      91: [[199,210]]
+    } },
+  { cor: 'coracao', trechos: {
+      33: [[213,220]],
+      34: [[211,231]],
+      35: [[210,233]],
+      36: [[210,233]],
+      37: [[1,3],[210,234]],
+      38: [[1,6],[211,233]],
+      39: [[0,7],[212,233]],
+      40: [[0,7],[213,232]],
+      41: [[0,7],[215,230]],
+      42: [[0,6],[216,227]],
+      43: [[0,5],[218,223]],
+      44: [[1,4]],
+      45: [[1,2]],
+      46: [[1,1]]
+    } },
+];
+
+// Devolve a arte sem as células dos grupos (t) e uma camada de texto por grupo ({ o, cor }).
+function separarCamadas(texto, grupos) {
+  const g = texto.split('\n').map(l => l.split(''));
+  const junta = m => m.map(l => l.join('').replace(/\s+$/, '')).join('\n').replace(/\n+$/, '');
+  const camadas = grupos.map(({ cor, trechos }) => {
+    const o = g.map(l => l.map(() => ' '));
+    for (const r in trechos) for (const [a, b] of trechos[r])
+      for (let c = a; c <= b; c++) if (g[r] && g[r][c] && g[r][c] !== ' ') { o[r][c] = g[r][c]; g[r][c] = ' '; }
+    return { o: junta(o), cor };
+  });
+  return { t: junta(g), camadas };
+}
+
+
+
+// ---------- Artes coladas no HTML ----------
+function prepararArte(bruto) {
+  let linhas = bruto.replace(/\r/g, '').split('\n').map(l => l.replace(/\s+$/, ''));
+  while (linhas.length && !linhas[0].trim()) linhas.shift();
+  while (linhas.length && !linhas[linhas.length - 1].trim()) linhas.pop();
+  if (!linhas.length) return null;
+  const recuo = Math.min(...linhas.filter(l => l.trim()).map(l => l.match(/^ */)[0].length));
+  linhas = linhas.map(l => l.slice(recuo));
+  return { t: linhas.join('\n'), cols: Math.max(...linhas.map(l => l.length)), rows: linhas.length };
+}
+
+// ---------- Elementos ----------
+const tela = document.getElementById('tela');
+const escala = document.getElementById('escala');
+const moldura = document.getElementById('moldura');
+const legenda = document.getElementById('legenda');
+const legDigitado = document.getElementById('leg-digitado');
+const legResto = document.getElementById('leg-resto');
+const controles = document.getElementById('controles');
+const dica = document.getElementById('dica');
+
+// ---------- Frases dos balões (\n = quebra de linha). Troque à vontade. ----------
+const FRASE_INICIO = "Oi, o próximo date marcar vamos?\nEscolher com sabedoria você deve, hmmm.";
+const FRASE_SIM = "vamos marcar esse date? ♥";
+const FRASE_NAO = "você escolheu estar no lado negro da força...";
+
+// Onde fica o topo da cabeça em cada arte, em % da largura (x) e da altura (y) dela.
+// O balão nasce logo acima desse ponto. Se trocar a arte, ajuste estes valores.
+// "cor" = cor da borda do balão (sem "cor", fica cinza).
+const POS_INICIO = { x: 54.3, y: 1.8, cor: '#39ff6a' };   // Yoda: borda verde
+const POS_SIM = { x: 46.8, y: 0.8 };                       // Stormtrooper: borda cinza
+const POS_NAO = { x: 50, y: 0.5, cor: '#ff3b2f' };         // Vader: borda vermelha
+
+// Gera os quadros de um balão "digitando". baseDe(i) devolve o quadro de fundo do passo i
+// (assim a arte continua animando enquanto o texto aparece). passo = letras por quadro.
+function digitar(baseDe, frase, pos, passo = 1, espera = 4) {
+  const frames = [];
+  for (let i = 0; i < espera; i++) frames.push(baseDe(frames.length));        // entra em cena sem balão
+  const mostra = n => frames.push({ ...baseDe(frames.length), legenda: { digitado: frase.slice(0, n), resto: frase.slice(n), ...pos } });
+  let n = 0;
+  while (n < frase.length) {
+    const antes = n;
+    n = Math.min(frase.length, n + passo);
+    mostra(n);
+    if (frase.slice(antes, n).includes('\n')) for (let i = 0; i < 10; i++) mostra(n);   // pausa antes da 2ª linha
+  }
+  return frames;
+}
+
+// Completa a entrada com quadros do balão pronto até o tamanho ser múltiplo do ciclo N,
+// para o loop recomeçar na mesma fase da animação (sem "pulo").
+function alinhar(frames, baseDe, frase, pos, N) {
+  while (frames.length % N) frames.push({ ...baseDe(frames.length), legenda: { digitado: frase, resto: '', ...pos } });
+  return frames;
+}
+
+// ---------- TELA INICIAL: Yoda com balão e sabre verde ----------
+const arteInicio = prepararArte(document.getElementById('arte-inicio').textContent);
+function animacaoInicio() {
+  if (!arteInicio) return { fps: 1, frames: [{ t: ARTE_INICIAL, cor: 'neutro' }], loopDesde: 0 };
+  const ajustar = { cols: arteInicio.cols, rows: arteInicio.rows, balao: true };
+  // só pinta o sabre se a arte tiver o tamanho esperado (a do Yoda)
+  const sep = (arteInicio.rows >= 60 && arteInicio.cols >= 210) ? separarCamadas(arteInicio.t, GRUPOS_YODA) : null;
+  const base = sep ? { t: sep.t, camadas: sep.camadas, cor: 'neutro', ajustar } : { t: arteInicio.t, cor: 'neutro', ajustar };
+  const frames = digitar(() => base, FRASE_INICIO, POS_INICIO);
+  return { fps: 16, frames, loopDesde: frames.length - 1 };            // termina e fica parado
+}
+
+// ---------- SIM: Stormtrooper com balão fofo, girassol amarelo, coração vermelho e olhos sorrindo ----------
+const arteSim = prepararArte(document.getElementById('arte-sim').textContent);
+function animacaoSim(arte) {
+  // o espaço do balão é reservado desde o primeiro quadro (a arte não encolhe quando o balão aparece)
+  const ajustar = { cols: arte.cols, rows: arte.rows, balao: true };
+  const grande = arte.rows >= 62 && arte.cols >= 190;                  // é a arte do Stormtrooper?
+  const sep = grande ? separarCamadas(arte.t, GRUPOS_STORM) : { t: arte.t, camadas: [] };
+  const leg = { digitado: FRASE_SIM, resto: '', ...POS_SIM };
+  const quadro = t => ({ t, camadas: sep.camadas, cor: 'neutro', ajustar, legenda: leg });
+  const entrada = digitar(() => ({ t: sep.t, camadas: sep.camadas, cor: 'neutro', ajustar }), FRASE_SIM, POS_SIM, 2);
+  if (!grande) return { frames: [...entrada, quadro(sep.t)], loopDesde: entrada.length };
+  const base = sep.t.split('\n');
+  const aberto = quadro(sep.t);
+  const fechando = [0.17, 0.34, 0.51, 0.68, 0.85, 1].map(s => quadro(quadroOlhos(base, s)));
+  const fechado = fechando[fechando.length - 1];
+  const abrindo = fechando.slice(0, -1).reverse();
+  return {
+    frames: [
+      ...entrada,
+      ...Array(15).fill(aberto),   // olhos abertos (~1,5 s)
+      ...fechando,                 // fecha sorrindo
+      ...Array(10).fill(fechado),  // fica sorrindo de olhos fechados (~1 s)
+      ...abrindo,                  // abre de novo
+    ],
+    loopDesde: entrada.length,     // o balão só "digita" na primeira vez
+  };
+}
+
+// ---------- NÃO: Darth Vader com balão (borda vermelha) ----------
+const arteNao = prepararArte(document.getElementById('arte-nao').textContent);
+function animacaoNao(arte) {
+  const base = { t: arte.t, cor: 'neutro', ajustar: { cols: arte.cols, rows: arte.rows, balao: true } };
+  const frames = digitar(() => base, FRASE_NAO, POS_NAO);
+  return { frames, loopDesde: frames.length - 1 };                      // termina e fica parado
+}
+
+// ---------- Animações dos botões ----------
+const ANIMACOES = [
+  { id: 'sim', rotulo: 'Sim', fps: arteSim ? 10 : 7, ...(arteSim ? animacaoSim(arteSim) : seqSim()) },
+  { id: 'nao', rotulo: 'Não', fps: arteNao ? 16 : 8, ...(arteNao ? animacaoNao(arteNao) : seqNao()) },
+];
+const ANIM_INICIO = animacaoInicio();
+const tocaInicio = Object.assign({ fps: 16 }, ANIM_INICIO);
+
+// ---------- Motor de reprodução ----------
+let ativa = null;                 // botão selecionado (ou null = tela inicial)
+let rodando = null;               // animação que está tocando agora
+let indice = 0, rafId = 0, ultimo = 0, frameAtual = null, naTela = null, textoAtual = null;
+
+// Camadas de cor por cima da arte (uma <pre> por cor), criadas quando um quadro precisa delas.
+const camadasEl = [];
+function elCamada(i) {
+  if (!camadasEl[i]) {
+    const p = document.createElement('pre');
+    p.className = 'camada';
+    p.setAttribute('aria-hidden', 'true');
+    escala.appendChild(p);
+    camadasEl[i] = p;
+  }
+  return camadasEl[i];
+}
+
+// Tamanho natural (em px) da arte atual, medido quando a arte muda.
+let natural = { w: 0, h: 0 }, ajustarAtual;
+
+function ajustarEscala() {
+  if (!natural.w) return;
+  const vv = window.visualViewport;
+  const largTela = document.documentElement.clientWidth || window.innerWidth;
+  const altTela = (vv && vv.height) || window.innerHeight;
+  const balao = !!(frameAtual && frameAtual.ajustar && frameAtual.ajustar.balao);
+  const larg = largTela - 16;
+  const alt = altTela - 170 - (balao ? 90 : 0);                // botões, dica, folgas e espaço do balão
+  const k = Math.min(larg / natural.w, alt / natural.h, 1.4);  // nunca maior que 1,4x o tamanho natural
+  moldura.style.setProperty('--k', k);
+  moldura.style.setProperty('--w', natural.w * k + 'px');
+  moldura.style.setProperty('--h', natural.h * k + 'px');
+  moldura.classList.add('pronto');                             // só aparece depois de ajustada
+}
+window.addEventListener('resize', ajustarEscala);
+window.addEventListener('orientationchange', () => setTimeout(ajustarEscala, 150));
+window.addEventListener('load', ajustarEscala);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', ajustarEscala);
+if (window.ResizeObserver) new ResizeObserver(ajustarEscala).observe(document.documentElement);
+
+function mostrar(frame) {
+  frameAtual = frame;
+  if (frame.t !== textoAtual) { tela.textContent = frame.t; textoAtual = frame.t; }
+  if (frame.cor && frame.cor !== 'neutro') tela.dataset.cor = frame.cor;
+  else tela.removeAttribute('data-cor');
+
+  const cams = frame.camadas || [];                              // camadas coloridas (sabre, flor, coração)
+  cams.forEach((c, i) => {
+    const el = elCamada(i);
+    if (el._o !== c.o) { el.textContent = c.o; el._o = c.o; }
+    el.dataset.cor = c.cor;
+    el.hidden = false;
+  });
+  for (let i = cams.length; i < camadasEl.length; i++) { camadasEl[i].hidden = true; camadasEl[i]._o = null; }
+
+  const reserva = !!(frame.ajustar && frame.ajustar.balao);    // espaço do balão, mesmo antes de ele aparecer
+  moldura.classList.toggle('com-legenda', reserva);
+  if (!frame.ajustar || frame.ajustar !== ajustarAtual) {      // arte nova: mede o tamanho natural dela
+    ajustarAtual = frame.ajustar;
+    natural = { w: tela.offsetWidth, h: tela.offsetHeight };
+  }
+  if (frame.legenda) {
+    legenda.hidden = false;
+    legDigitado.textContent = frame.legenda.digitado;
+    legResto.textContent = frame.legenda.resto;
+    legenda.style.left = frame.legenda.x + '%';
+    legenda.style.top = frame.legenda.y + '%';
+    if (frame.legenda.cor) legenda.style.setProperty('--balao', frame.legenda.cor);
+    else legenda.style.removeProperty('--balao');
+  } else legenda.hidden = true;
+  ajustarEscala();
+}
+
+function loop(agora) {
+  rafId = requestAnimationFrame(loop);
+  if (agora - ultimo < 1000 / rodando.fps) return;
+  ultimo = agora;
+  const f = rodando.frames[indice];
+  if (f !== naTela) { naTela = f; mostrar(f); }          // não redesenha quadro repetido
+  indice = indice < rodando.frames.length - 1 ? indice + 1 : rodando.loopDesde;
+}
+
+function reproduzir(anim) {
+  cancelAnimationFrame(rafId);
+  rodando = anim;
+  indice = 0;
+  ultimo = 0;
+  naTela = null;
+  rafId = requestAnimationFrame(loop);
+}
+
+function inicio() { ativa = null; reproduzir(tocaInicio); }
+function tocar(anim) { ativa = anim; reproduzir(anim); }
+
+function atualizarInterface() {
+  controles.querySelectorAll('button').forEach(b =>
+    b.setAttribute('aria-pressed', String(!!ativa && ativa.id === b.dataset.id)));
+  dica.textContent = ativa ? 'Toque no botão de novo para voltar.' : '';
+}
+
+ANIMACOES.forEach(anim => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = anim.rotulo;
+  b.dataset.id = anim.id;
+  b.setAttribute('aria-pressed', 'false');
+  b.addEventListener('click', () => {
+    if (ativa && ativa.id === anim.id) inicio(); else tocar(anim);
+    atualizarInterface();
+  });
+  controles.appendChild(b);
+});
+
+inicio();
+atualizarInterface();
+
+</script>
+</body>
+</html>
